@@ -40,7 +40,7 @@ accepted as-is except Q-S1, which changed as noted.
   the "+" and Log buttons are hidden. (The design doc listed manual adjustments as optional; I left them
   out to keep auto data trustworthy.) *Alternative:* allow a manual "+steps" entry on top.
 - **Q-A2. Days without step data are misses,** consistent with the strict rule. If Health Connect has
-  nothing for a day (phone off, Fit not syncing), that day counts as missed once it's past the 2-day
+  nothing for a day (phone off, step app not syncing), that day counts as missed once it's past the 2-day
   settle window.
 - **Q-A3. When syncing happens:** when you open the app, right before the 9pm reminder, from Settings →
   Sync now, and roughly hourly in the background. Background reads need Health Connect's "read in

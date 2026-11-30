@@ -594,7 +594,7 @@ interface DataSourceAdapter {
 2. For each non-archived auto habit, it fetches `dailyValues` for **[last successful sync − 1 day, today]**.
    A first sync fetches the maximum available history.
 3. It upserts one entry per day per habit, keyed `"<source>:<metric>:<date>"`. Source data can arrive
-   late (e.g. Fit syncing steps from a watch hours later), so a day stays **open to the sync** for a
+   late (e.g. a step app syncing steps from a watch hours later), so a day stays **open to the sync** for a
    settle window of **2 days** after it ends, then freezes like any other past day.
    This is the only way a past day can change, and only the data source can change it, not the user.
 4. It records the last-sync time in DataStore, and the UI shows it.
