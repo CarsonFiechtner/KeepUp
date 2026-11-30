@@ -5,7 +5,8 @@ units you define, with strict streaks and a locked history.
 
 See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the technical design (architecture, tradeoffs,
 next steps), **[docs/DESIGN.md](docs/DESIGN.md)** for the original product design, and
-**[docs/QUESTIONS.md](docs/QUESTIONS.md)** for judgment calls made during implementation.
+**[docs/QUESTIONS.md](docs/QUESTIONS.md)** for judgment calls made during implementation. Contributors and
+coding agents: see **[AGENTS.md](AGENTS.md)**.
 
 ## Features
 
@@ -55,8 +56,8 @@ workflow artifact.
 
 | Module | Contents |
 |---|---|
-| `:app` | Android app: Compose UI, Hilt DI, DataStore settings, (later) Room, sync and reminders |
-| `:core:domain` | Pure Kotlin domain logic: period math, evaluation and streaks. Fast JVM tests |
+| `:app` | Android app: Compose UI, Hilt DI, Room database, DataStore settings, auto-tracking, reminders, widget |
+| `:core:domain` | Pure Kotlin domain logic: periods, evaluation, streaks, stages, history lock, reminder planning, usage aggregation. Fast JVM tests |
 
 ## Releases
 
