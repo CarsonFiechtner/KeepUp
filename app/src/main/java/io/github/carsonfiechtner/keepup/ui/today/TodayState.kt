@@ -9,10 +9,13 @@ import io.github.carsonfiechtner.keepup.domain.evaluation.StreakStage
 import io.github.carsonfiechtner.keepup.domain.model.Direction
 import io.github.carsonfiechtner.keepup.domain.model.Habit
 import io.github.carsonfiechtner.keepup.domain.period.Period
+import io.github.carsonfiechtner.keepup.domain.period.PeriodRange
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
-/** The one-tap action shown at the end of a habit row. */
-enum class RowAction { TOGGLE, QUICK_ADD, LOG_ZERO, NONE }
+/** The one-tap action shown at the end of a habit row. AVOID checks in an Avoid habit as Avoided. */
+enum class RowAction { TOGGLE, QUICK_ADD, LOG_ZERO, AVOID, NONE }
 
 data class HabitRowState(
     val habit: Habit,
@@ -26,8 +29,14 @@ data class HabitRowState(
     val action: RowAction,
     /** Stage of the current streak; also decides the habit's color. */
     val stage: StreakStage = StreakStage.of(streak, habit.period),
+    /** How much of the period has passed, 0..1 (1 for past periods). Fills an unchecked Avoid habit's bar. */
+    val elapsed: Float = 0f,
 ) {
-    val isDoneOnDate: Boolean get() = habit.unit.isBinary && (dayTotal ?: 0.0) > 0
+    /** "Don't do X": checked in each day as Avoided or Slipped. */
+    val isAvoid: Boolean get() = habit.isAvoid(result.range.start)
+    val isDoneOnDate: Boolean get() = habit.unit.isBinary && !isAvoid && (dayTotal ?: 0.0) > 0
+    val avoidedOnDate: Boolean get() = isAvoid && dayTotal == 0.0
+    val slippedOnDate: Boolean get() = isAvoid && (dayTotal ?: 0.0) > 0
     val isCompleted: Boolean get() = result.status == PeriodStatus.COMPLETED
 }
 
@@ -84,8 +93,10 @@ object TodayStateBuilder {
         totals: Map<Long, DailyTotals>,
         date: LocalDate,
         today: LocalDate,
+        /** The current time, for how much of today has passed. Defaults to the start of [today]. */
+        now: LocalDateTime = today.atStartOfDay(),
     ): TodayUiState {
-        val rows = habits.mapNotNull { habit -> row(habit, totals[habit.id].orEmpty(), date, today) }
+        val rows = habits.mapNotNull { habit -> row(habit, totals[habit.id].orEmpty(), date, today, now) }
         val ordered = rows.sortedWith(
             compareBy<HabitRowState> { it.result.status == PeriodStatus.COMPLETED }
                 .thenBy { it.habit.sortOrder }
@@ -116,11 +127,12 @@ object TodayStateBuilder {
             WeekDay(day, ratio, selected = day == selected, isToday = day == today)
         }
 
-    private fun row(habit: Habit, totals: DailyTotals, date: LocalDate, today: LocalDate): HabitRowState? {
+    private fun row(habit: Habit, totals: DailyTotals, date: LocalDate, today: LocalDate, now: LocalDateTime): HabitRowState? {
         val result = HabitEvaluator.evaluateOn(habit, date, totals, today) ?: return null
         val dayTotal = totals[date]
         val action = when {
             date != today || habit.source.isAutomatic -> RowAction.NONE
+            habit.isAvoid(result.range.start) -> if ((dayTotal ?: 0.0) > 0 || result.status == PeriodStatus.MISSED) RowAction.NONE else RowAction.AVOID
             habit.unit.isBinary -> RowAction.TOGGLE
             habit.goalFor(result.range.start).direction == Direction.AT_MOST && dayTotal == null -> RowAction.LOG_ZERO
             else -> RowAction.QUICK_ADD
@@ -132,6 +144,16 @@ object TodayStateBuilder {
             daysLeft = if (habit.period != Period.DAILY && today in result.range) result.range.daysLeftAfter(today) else null,
             dayTotal = dayTotal,
             action = action,
+            elapsed = elapsed(result.range, today, now),
         )
+    }
+
+    /** Share of [range] that has passed by [now]: 0 at its start, 1 once it's over. */
+    private fun elapsed(range: PeriodRange, today: LocalDate, now: LocalDateTime): Float {
+        if (today.isAfter(range.endInclusive)) return 1f
+        if (today.isBefore(range.start)) return 0f
+        val days = ChronoUnit.DAYS.between(range.start, range.endInclusive) + 1
+        val passed = ChronoUnit.DAYS.between(range.start, today) + now.toLocalTime().toSecondOfDay() / 86_400.0
+        return (passed / days).toFloat().coerceIn(0f, 1f)
     }
 }

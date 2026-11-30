@@ -58,6 +58,23 @@ class ReminderReceiverTest {
         ).habitId
     }
 
+    private fun createAvoid(name: String): Long = runBlocking {
+        val times = habits.units.first().first { it.name == "Times" }
+        actions.saveHabit(
+            HabitDraft(null, name, null, "🍔", 0xFF2E7D32, Period.DAILY, times.id, Direction.AT_MOST, 0.0, today),
+        ).habitId
+    }
+
+    private fun <T> await(read: suspend () -> T, done: (T) -> Boolean): T {
+        repeat(50) {
+            val value = runBlocking { read() }
+            if (done(value)) return value
+            Thread.sleep(100)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return runBlocking { read() }
+    }
+
     private fun send(intent: Intent) {
         app.sendBroadcast(intent.setClass(app, ReminderReceiver::class.java))
         shadowOf(Looper.getMainLooper()).idle()
@@ -113,5 +130,48 @@ class ReminderReceiverTest {
         Thread.sleep(500)
         shadowOf(Looper.getMainLooper()).idle()
         assertThat(shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications).isEmpty()
+    }
+
+    @Test
+    fun `a single avoid habit can be checked in as Avoided or Slipped`() {
+        val junk = createAvoid("Junk food")
+        send(Intent(ReminderReceiver.ACTION_FIRE))
+        val notification = awaitNotification()!!
+        assertThat(notification.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+            .contains("Junk food: avoided today?")
+        assertThat(notification.actions.map { it.title.toString() }).containsExactly("Avoided", "Slipped").inOrder()
+
+        send(Intent(ReminderReceiver.ACTION_AVOIDED).putExtra(ReminderReceiver.EXTRA_HABIT_IDS, longArrayOf(junk)))
+        val logged = await({ entries.getOn(junk, today) }) { it.isNotEmpty() }
+        assertThat(logged.map { it.value }).containsExactly(0.0)
+        val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
+        assertThat(await({ manager.allNotifications }) { it.isEmpty() }).isEmpty()
+    }
+
+    @Test
+    fun `Slipped records a slip`() {
+        val junk = createAvoid("Junk food")
+        send(Intent(ReminderReceiver.ACTION_SLIPPED).putExtra(ReminderReceiver.EXTRA_HABIT_ID, junk))
+        val logged = await({ entries.getOn(junk, today) }) { it.isNotEmpty() }
+        assertThat(logged.map { it.value }).containsExactly(1.0)
+    }
+
+    @Test
+    fun `All avoided checks in every avoid habit and leaves the rest listed`() {
+        val junk = createAvoid("Junk food")
+        val soda = createAvoid("Soda")
+        createHabit("Water", binary = false)
+        send(Intent(ReminderReceiver.ACTION_FIRE))
+        val notification = awaitNotification()!!
+        assertThat(notification.actions.map { it.title.toString() }).containsExactly("All avoided")
+
+        send(Intent(ReminderReceiver.ACTION_AVOIDED).putExtra(ReminderReceiver.EXTRA_HABIT_IDS, longArrayOf(junk, soda)))
+        await({ entries.getOn(soda, today) }) { it.isNotEmpty() }
+        assertThat(runBlocking { entries.getOn(junk, today) }.map { it.value }).containsExactly(0.0)
+        val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val updated = await({ manager.allNotifications.firstOrNull() }) {
+            it?.extras?.getString(NotificationCompat.EXTRA_TITLE) == "1 goal left today"
+        }
+        assertThat(updated!!.extras.getString(NotificationCompat.EXTRA_TITLE)).isEqualTo("1 goal left today")
     }
 }

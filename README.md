@@ -10,10 +10,11 @@ coding agents: see **[AGENTS.md](AGENTS.md)**.
 
 ## Features
 
-- **Habits:** done/not done, or an amount in any unit (built-in or your own). Daily, weekly or monthly,
+- **Habits:** done/not done, something to **avoid** (checked in as Avoided or Slipped), or an amount in any
+  unit (built-in or your own). Daily, weekly or monthly,
   with "at least" or "at most" goals. Weeks and months start on the habit's start date, which can be
   today or a future date.
-- **Today screen:** one-tap check, quick add or **Log 0**; a log sheet for exact amounts, notes, and
+- **Today screen:** one-tap check, quick add, **Avoided** or **Log 0**; a log sheet for exact amounts, notes, and
   editing today's entries; Undo. Past days are viewable but read-only.
 - **Locked history:** you can only log today, goal changes apply from the next period, and a habit's
   setup is fixed after its first day. Missed or empty periods end streaks.
@@ -21,7 +22,7 @@ coding agents: see **[AGENTS.md](AGENTS.md)**.
   history) and an overview tab.
 - **Automatic tracking:** steps from Health Connect; total screen time or time in an app group from
   Android's usage stats. Synced on open, before the reminder, and hourly.
-- **Nightly reminder** at 21:00 (configurable) listing what's left, with a one-tap Done.
+- **Nightly reminder** at 21:00 (configurable) listing what's left, with one-tap Done, Avoided / Slipped, or All avoided.
 - **Growing streaks:** Seed → Sprout → Sapling → Oak → Silverbough → World Tree. Habit colors and the
   app icon follow the stage.
 - **Home-screen widget** with today's habits and one-tap logging.

@@ -32,6 +32,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import javax.inject.Inject
 
@@ -72,6 +73,9 @@ class TodayViewModel @Inject constructor(
 
     private val today = MutableStateFlow(LocalDate.now(clock))
 
+    /** The current time, refreshed every few minutes: Avoid habits' bars fill as the day passes. */
+    private val now = MutableStateFlow(LocalDateTime.now(clock))
+
     /** 0 = today, -1 = yesterday, … Past days are view-only. */
     private val dayOffset = MutableStateFlow(0L)
 
@@ -85,8 +89,9 @@ class TodayViewModel @Inject constructor(
         entryRepository.dailyTotals,
         today,
         dayOffset,
-    ) { habits, totals, today, offset ->
-        TodayStateBuilder.build(habits, totals, today.plusDays(offset), today)
+        now,
+    ) { habits, totals, today, offset, now ->
+        TodayStateBuilder.build(habits, totals, today.plusDays(offset), today, now)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState.loading(today.value))
@@ -114,11 +119,18 @@ class TodayViewModel @Inject constructor(
                 refreshToday()
             }
         }
+        viewModelScope.launch {
+            while (true) {
+                delay(Duration.ofMinutes(10).toMillis())
+                now.value = LocalDateTime.now(clock)
+            }
+        }
     }
 
     /** Call on resume: the date may have changed while the app was in the background. Also syncs automatic sources. */
     fun refreshToday() {
         today.value = LocalDate.now(clock)
+        now.value = LocalDateTime.now(clock)
         syncNow(quiet = true)
     }
 
@@ -163,8 +175,18 @@ class TodayViewModel @Inject constructor(
                 val id = actions.logZero(row.habit.id)
                 messageChannel.send(TodayMessage("Logged 0 for ${row.habit.name}", UndoAction.RemoveEntry(id)))
             }
+            RowAction.AVOID -> toggleAvoided(row.habit.id)
             RowAction.NONE -> Unit
         }
+    }
+
+    /** Avoid habits: checks today in as Avoided, or undoes the check-in. */
+    fun toggleAvoided(habitId: Long) = run { actions.toggleAvoided(habitId) }
+
+    /** Avoid habits: records a slip today, with undo. */
+    fun logSlip(row: HabitRowState, note: String? = null) = run {
+        val id = actions.logSlip(row.habit.id, note)
+        messageChannel.send(TodayMessage("Slipped on ${row.habit.name}. Tomorrow's a fresh start.", UndoAction.RemoveEntry(id)))
     }
 
     fun logValue(row: HabitRowState, value: Double, note: String? = null) = run {

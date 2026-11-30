@@ -91,3 +91,15 @@ accepted as-is except Q-S1, which changed as noted.
   don't have a per-day result.
 - **Q-V4. Old habit colors** chosen before v0.8.0 are kept in the database (and in backups) but no longer
   used; colors come from the streak stage.
+
+## Avoid habits
+
+- **Q-AV1. Weekly and monthly Avoid habits** need just one Avoided check-in per period: one check-in marks the
+  week as avoided so far, and any slip that week misses it. The card still offers a daily check-in.
+  *Alternative:* require a check-in every day of the period.
+- **Q-AV2. Which habits count as Avoid.** Any manual habit whose goal is "at most 0" is treated as Avoid,
+  including existing ones, so a habit set up as "at most 0 times" switches over automatically. A slip is
+  recorded as 1 in the habit's unit.
+- **Q-AV3. Other limits** ("at most 2 coffees") still wait until the day ends before they count as done.
+  Their bar now shows how much of the limit is left instead of how much was used.
+

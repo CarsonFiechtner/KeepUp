@@ -892,6 +892,12 @@ Each milestone ends with an installable APK I can use daily.
   progress to the next stage, a 6-month / 1-year heatmap for daily habits, and the six-stage growth row.
   The launcher icon follows the best active streak through six activity-aliases (`AppIconManager`,
   applied when the app leaves the screen); it can be turned off in Settings.
+- **Avoid habits:** a fourth tracking type for things to stay away from. It's a manual habit with
+  the goal "at most 0", checked in each day as **Avoided** or **Slipped**. An Avoided check-in completes
+  the day right away (a later slip still misses it), so it moves to the Done strip and counts toward the
+  streak. Limit progress bars now show what's left of the limit, and an unchecked Avoid habit's bar fills
+  as the day passes. The nightly reminder asks for the check-in, with Avoided / Slipped / All avoided
+  buttons. See ARCHITECTURE.md §4 and §5.2.
 - **Debug builds** use application ID suffix `.debug` and the label "KeepUp Dev", so a CI debug APK can
   sit next to the Obtainium-installed release.
 

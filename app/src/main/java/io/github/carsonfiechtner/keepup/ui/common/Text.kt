@@ -1,5 +1,7 @@
 package io.github.carsonfiechtner.keepup.ui.common
 
+import io.github.carsonfiechtner.keepup.domain.evaluation.PeriodResult
+import io.github.carsonfiechtner.keepup.domain.evaluation.PeriodStatus
 import io.github.carsonfiechtner.keepup.domain.model.Direction
 import io.github.carsonfiechtner.keepup.domain.model.Goal
 import io.github.carsonfiechtner.keepup.domain.model.MeasureUnit
@@ -30,6 +32,13 @@ object HabitText {
 
     /** "At least 2 L every day", "Done on at least 3 days each week", "Done every day". */
     fun goalSentence(goal: Goal, unit: MeasureUnit, period: Period): String {
+        if (goal.isZeroLimit && !unit.isBinary) {
+            return when (period) {
+                Period.DAILY -> "Avoid every day"
+                Period.WEEKLY -> "Avoid all week"
+                Period.MONTHLY -> "Avoid all month"
+            }
+        }
         val direction = if (goal.direction == Direction.AT_LEAST) "At least" else "At most"
         return if (unit.isBinary) {
             if (period == Period.DAILY) {
@@ -54,5 +63,13 @@ object HabitText {
         val label = if (unit.isBinary) "days" else unit.label
         val suffix = if (label.isBlank()) "" else " $label"
         return "${ValueFormat.number(value, unit.decimals)} / $max$target$suffix"
+    }
+
+    /** A finished or current Avoid period in one word: "Avoided", "Slipped", "No check-in", "Not checked in". */
+    fun avoidResult(result: PeriodResult): String = when (result.status) {
+        PeriodStatus.COMPLETED -> "Avoided"
+        PeriodStatus.MISSED -> if (result.hasData) "Slipped" else "No check-in"
+        PeriodStatus.IN_PROGRESS -> "Not checked in"
+        PeriodStatus.NOT_SCHEDULED -> "Not started"
     }
 }

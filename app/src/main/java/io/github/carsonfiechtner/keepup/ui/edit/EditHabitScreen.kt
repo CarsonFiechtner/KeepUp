@@ -232,12 +232,15 @@ private fun TrackingSection(
     onManageAppGroups: () -> Unit,
 ) {
     SectionLabel("What are you tracking?")
-    val modes = listOf("Done / not done", "An amount", "Automatic")
+    val modes = listOf("Done", "Avoid", "Amount", "Auto")
     val selectedMode = when {
-        state.isAuto -> 2
+        state.isAuto -> 3
+        state.avoid -> 1
         state.binary -> 0
-        else -> 1
+        else -> 2
     }
+    // After setup only the goal can change, which still allows switching between Avoid and an amount.
+    val amountLike = !state.binary && !state.isAuto
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         modes.forEachIndexed { i, label ->
             SegmentedButton(
@@ -245,20 +248,29 @@ private fun TrackingSection(
                 onClick = {
                     when (i) {
                         0 -> viewModel.setBinary(true)
-                        1 -> viewModel.setBinary(false)
+                        1 -> viewModel.setAvoid()
+                        2 -> viewModel.setBinary(false)
                         else -> viewModel.setAutomatic(SourceType.HEALTH_STEPS)
                     }
                 },
                 shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                enabled = !state.structureLocked,
+                enabled = !state.structureLocked || (amountLike && (i == 1 || i == 2)),
             ) { Text(label, maxLines = 1) }
         }
     }
+    Hint(
+        when (selectedMode) {
+            0 -> "Something to do: mark it done."
+            1 -> "Something to stay away from: check in each day as Avoided or Slipped."
+            2 -> "An amount in a unit, like liters, pages or minutes."
+            else -> "Measured for you: steps or screen time."
+        },
+    )
     if (state.isAuto) {
         AutomaticSourceSection(state, viewModel, onManageAppGroups)
         return
     }
-    if (!state.binary) {
+    if (!state.binary && !state.avoid) {
         var expanded by remember { mutableStateOf(false) }
         val unit = state.selectedUnit
         val locked = state.structureLocked
@@ -505,7 +517,15 @@ private fun PeriodSection(state: EditHabitState, viewModel: EditHabitViewModel) 
 @Composable
 private fun GoalSection(state: EditHabitState, viewModel: EditHabitViewModel) {
     SectionLabel("Goal")
-    if (state.targetFixed) {
+    if (state.avoid) {
+        Hint(
+            when (state.period) {
+                Period.DAILY -> "Tap Avoided each day you stayed away, or Slipped if it happened. A day with no check-in counts as missed."
+                Period.WEEKLY -> "Check in as Avoided, or Slipped if it happened. One slip misses the week; a week with no check-in counts as missed."
+                Period.MONTHLY -> "Check in as Avoided, or Slipped if it happened. One slip misses the month; a month with no check-in counts as missed."
+            },
+        )
+    } else if (state.targetFixed) {
         Hint("Mark it done once each day.")
     } else {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

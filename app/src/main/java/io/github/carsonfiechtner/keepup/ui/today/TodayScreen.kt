@@ -206,6 +206,8 @@ fun TodayScreen(
             onDismiss = viewModel::closeSheet,
             onLog = { value, note -> viewModel.logValue(sheetState.row, value, note) },
             onToggleDone = { viewModel.toggleDone(sheetState.row.habit.id) },
+            onAvoided = { viewModel.toggleAvoided(sheetState.row.habit.id) },
+            onSlipped = { viewModel.logSlip(sheetState.row) },
             onEditEntry = viewModel::editEntry,
             onDeleteEntry = viewModel::deleteEntry,
             onEditHabit = {

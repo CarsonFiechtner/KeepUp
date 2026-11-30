@@ -45,6 +45,8 @@ object HabitEvaluator {
             }
             Direction.AT_MOST -> when {
                 value > target -> PeriodStatus.MISSED
+                // An Avoid check-in counts right away; a slip later in the period still turns it into a miss.
+                isCurrent && hasData && habit.isAvoid(range.start) -> PeriodStatus.COMPLETED
                 isCurrent -> PeriodStatus.IN_PROGRESS
                 hasData -> PeriodStatus.COMPLETED
                 else -> PeriodStatus.MISSED

@@ -85,4 +85,47 @@ class TodayStateBuilderTest {
         assertThat(state.upcoming.map { it.id }).containsExactly(1L)
         assertThat(TodayStateBuilder.build(listOf(future), emptyMap(), today.minusDays(1), today).upcoming).isEmpty()
     }
+
+    @Test
+    fun `avoid habits check in as Avoided and complete right away`() {
+        val junk = habit(1, unit = cups, direction = Direction.AT_MOST, target = 0.0)
+        val evening = today.atTime(18, 0)
+
+        val open = TodayStateBuilder.build(listOf(junk), emptyMap(), today, today, evening).daily.single()
+        assertThat(open.isAvoid).isTrue()
+        assertThat(open.action).isEqualTo(RowAction.AVOID)
+        assertThat(open.result.status).isEqualTo(PeriodStatus.IN_PROGRESS)
+        // The bar fills as the day passes.
+        assertThat(barFill(open)).isWithin(1e-3f).of(0.75f)
+        assertThat(avoidSubtitle(open)).isEqualTo("Not checked in yet")
+
+        val avoided = TodayStateBuilder.build(listOf(junk), mapOf(1L to mapOf(today to 0.0)), today, today, evening)
+        val row = avoided.done.single()
+        assertThat(row.avoidedOnDate).isTrue()
+        assertThat(row.action).isEqualTo(RowAction.AVOID) // tapping again undoes it
+        assertThat(barFill(row)).isEqualTo(1f)
+        assertThat(avoidSubtitle(row)).isEqualTo("Avoided · locks in at midnight")
+
+        val slipped = TodayStateBuilder.build(listOf(junk), mapOf(1L to mapOf(today to 1.0)), today, today, evening)
+            .daily.single()
+        assertThat(slipped.action).isEqualTo(RowAction.NONE)
+        assertThat(slipped.result.status).isEqualTo(PeriodStatus.MISSED)
+        assertThat(avoidSubtitle(slipped)).isEqualTo("Slipped")
+    }
+
+    @Test
+    fun `avoid streak counts today once checked in`() {
+        val junk = habit(1, unit = cups, direction = Direction.AT_MOST, target = 0.0)
+        val days = (0L..5L).associate { today.minusDays(it) to 0.0 } // 11-25 .. 11-30
+        assertThat(TodayStateBuilder.build(listOf(junk), mapOf(1L to days), today, today).daily.single().streak).isEqualTo(6)
+    }
+
+    @Test
+    fun `limits show the part that is left`() {
+        val coffee = habit(1, unit = cups, direction = Direction.AT_MOST, target = 4.0)
+        val row = TodayStateBuilder.build(listOf(coffee), mapOf(1L to mapOf(today to 1.0)), today, today).daily.single()
+        assertThat(barFill(row)).isWithin(1e-6f).of(0.75f)
+        val over = TodayStateBuilder.build(listOf(coffee), mapOf(1L to mapOf(today to 5.0)), today, today).daily.single()
+        assertThat(barFill(over)).isEqualTo(1f) // full, shown in red
+    }
 }

@@ -34,8 +34,11 @@ class ReminderNotifier @Inject constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Posts (or replaces) the reminder. Does nothing if [items] is empty or notifications are off. */
-    fun show(items: List<ReminderItem>) {
+    /**
+     * Posts (or replaces) the reminder. Does nothing if [items] is empty or notifications are off.
+     * [quiet] updates an existing reminder without sound or vibration (after one of its buttons was used).
+     */
+    fun show(items: List<ReminderItem>, quiet: Boolean = false) {
         if (items.isEmpty() || !canNotify()) return
         ensureChannel()
         val title = if (items.size == 1) "1 goal left today" else "${items.size} goals left today"
@@ -58,6 +61,7 @@ class ReminderNotifier @Inject constructor(
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setSilent(quiet)
 
         // One-tap "Done" when exactly one done/not-done habit is left.
         val single = items.singleOrNull()
@@ -72,6 +76,18 @@ class ReminderNotifier @Inject constructor(
             )
             builder.addAction(0, "Done", done)
         }
+
+        // Avoid habits can be checked in from the notification.
+        val checkIns = items.filter { it.reason == ReminderReason.CHECK_IN }
+        when {
+            single != null && checkIns.size == 1 -> {
+                val id = single.habit.id
+                builder.addAction(0, "Avoided", avoidedIntent(longArrayOf(id)))
+                builder.addAction(0, "Slipped", broadcast(ReminderReceiver.ACTION_SLIPPED, REQUEST_SLIPPED) { putExtra(ReminderReceiver.EXTRA_HABIT_ID, id) })
+            }
+            checkIns.size == 1 -> builder.addAction(0, "${checkIns[0].habit.name}: avoided", avoidedIntent(longArrayOf(checkIns[0].habit.id)))
+            checkIns.size > 1 -> builder.addAction(0, "All avoided", avoidedIntent(checkIns.map { it.habit.id }.toLongArray()))
+        }
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
         } catch (_: SecurityException) {
@@ -81,12 +97,28 @@ class ReminderNotifier @Inject constructor(
 
     fun cancel() = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 
+    private fun avoidedIntent(ids: LongArray): PendingIntent =
+        broadcast(ReminderReceiver.ACTION_AVOIDED, REQUEST_AVOIDED) { putExtra(ReminderReceiver.EXTRA_HABIT_IDS, ids) }
+
+    // There's only ever one reminder, so a fixed request code per action is enough; extras are updated.
+    private fun broadcast(action: String, request: Int, extras: Intent.() -> Unit): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            request,
+            Intent(context, ReminderReceiver::class.java).setAction(action).apply(extras),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
     private fun line(item: ReminderItem): String {
         val habit = item.habit
         val progress = HabitText.progress(item.result.value, item.result.goal, habit.unit)
         return when (item.reason) {
             ReminderReason.NOT_DONE -> if (habit.unit.isBinary) "${habit.icon} ${habit.name}" else "${habit.icon} ${habit.name} $progress"
             ReminderReason.NEEDS_LOG -> "${habit.icon} ${habit.name}: log today's amount (or 0)"
+            ReminderReason.CHECK_IN -> when (habit.period) {
+                io.github.carsonfiechtner.keepup.domain.period.Period.DAILY -> "${habit.icon} ${habit.name}: avoided today?"
+                else -> "${habit.icon} ${habit.name}: avoided so far? Tomorrow is the last day"
+            }
             ReminderReason.PERIOD_ENDING -> "${habit.icon} ${habit.name} $progress, tomorrow is the last day"
         }
     }
@@ -95,5 +127,7 @@ class ReminderNotifier @Inject constructor(
         const val CHANNEL_ID = "nightly_reminder"
         const val NOTIFICATION_ID = 21
         private const val MAX_LINES = 6
+        private const val REQUEST_AVOIDED = 1_000_001
+        private const val REQUEST_SLIPPED = 1_000_002
     }
 }

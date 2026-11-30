@@ -35,6 +35,12 @@ data class Habit(
     fun goalFor(periodStart: LocalDate): Goal =
         goalsByDate.lastOrNull { !it.effectiveFrom.isAfter(periodStart) } ?: goalsByDate.first()
 
+    /**
+     * An "Avoid" habit for the period starting on [periodStart]: logged by hand, with the goal "at most 0".
+     * Each day is checked in as Avoided (an entry of 0) or Slipped (an entry above 0).
+     */
+    fun isAvoid(periodStart: LocalDate): Boolean = !source.isAutomatic && goalFor(periodStart).isZeroLimit
+
     /** A goal edit that hasn't taken effect yet as of [today], if any. */
     fun pendingGoal(today: LocalDate): Goal? = goalsByDate.firstOrNull { it.effectiveFrom.isAfter(today) }
 }

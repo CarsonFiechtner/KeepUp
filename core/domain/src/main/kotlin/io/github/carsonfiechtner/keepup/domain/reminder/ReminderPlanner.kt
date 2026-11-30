@@ -18,6 +18,9 @@ enum class ReminderReason {
     /** An "at most" habit has nothing logged, which would count as a miss: log 0 or the amount. */
     NEEDS_LOG,
 
+    /** An Avoid habit hasn't been checked in today (daily) or at all this period (weekly/monthly): Avoided or Slipped? */
+    CHECK_IN,
+
     /** Tomorrow is the last day of a weekly/monthly period and its goal isn't met yet. */
     PERIOD_ENDING,
 }
@@ -41,8 +44,10 @@ object ReminderPlanner {
             val result = HabitEvaluator.evaluateOn(habit, today, t, today) ?: return@mapNotNull null
             if (result.status == PeriodStatus.COMPLETED || result.status == PeriodStatus.MISSED) return@mapNotNull null
             val direction = result.goal.direction
+            val avoid = habit.isAvoid(result.range.start)
             val reason = when (habit.period) {
                 Period.DAILY -> when {
+                    avoid -> ReminderReason.CHECK_IN
                     direction == Direction.AT_LEAST -> ReminderReason.NOT_DONE
                     t[today] == null -> ReminderReason.NEEDS_LOG
                     else -> null
@@ -50,7 +55,7 @@ object ReminderPlanner {
                 Period.WEEKLY, Period.MONTHLY -> when {
                     result.range.daysLeftAfter(today) != 1L -> null
                     direction == Direction.AT_LEAST -> ReminderReason.PERIOD_ENDING
-                    !result.hasData -> ReminderReason.NEEDS_LOG
+                    !result.hasData -> if (avoid) ReminderReason.CHECK_IN else ReminderReason.NEEDS_LOG
                     else -> null
                 }
             }

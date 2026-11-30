@@ -17,4 +17,7 @@ data class Goal(
 
     /** True if both goals ask for the same thing, ignoring when they take effect. */
     fun sameAs(other: Goal): Boolean = direction == other.direction && target == other.target
+
+    /** "At most 0": the goal is to not do something at all. */
+    val isZeroLimit: Boolean get() = direction == Direction.AT_MOST && target == 0.0
 }

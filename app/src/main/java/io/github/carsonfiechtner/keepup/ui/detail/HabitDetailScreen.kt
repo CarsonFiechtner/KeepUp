@@ -415,7 +415,11 @@ private fun PeriodRow(result: PeriodResult, habit: Habit, color: Color) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            HabitText.progress(result.value, result.goal, habit.unit) + " · " + statusLabel(result.status),
+            if (habit.isAvoid(result.range.start)) {
+                HabitText.avoidResult(result)
+            } else {
+                HabitText.progress(result.value, result.goal, habit.unit) + " · " + statusLabel(result.status)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

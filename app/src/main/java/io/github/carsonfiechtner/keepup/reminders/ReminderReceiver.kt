@@ -45,6 +45,15 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (id > 0) actions.markDone(id)
                         notifier.cancel()
                     }
+                    ACTION_AVOIDED -> {
+                        intent.getLongArrayExtra(EXTRA_HABIT_IDS)?.forEach { id -> runCatching { actions.markAvoided(id) } }
+                        repost()
+                    }
+                    ACTION_SLIPPED -> {
+                        val id = intent.getLongExtra(EXTRA_HABIT_ID, -1)
+                        if (id > 0) runCatching { actions.logSlip(id) }
+                        repost()
+                    }
                     else -> scheduler.reschedule() // boot, time / time zone change, app update
                 }
             } finally {
@@ -55,21 +64,33 @@ class ReminderReceiver : BroadcastReceiver() {
 
     private suspend fun fire() {
         autoSync.syncAll() // so step counts are current
+        notifier.show(items())
+    }
+
+    /** After a button on the reminder was used: show what's left, quietly, or remove it if nothing is. */
+    private suspend fun repost() {
+        val items = items()
+        if (items.isEmpty()) notifier.cancel() else notifier.show(items, quiet = true)
+    }
+
+    private suspend fun items(): List<io.github.carsonfiechtner.keepup.domain.reminder.ReminderItem> {
         val today = LocalDate.now(clock)
-        val items = ReminderPlanner.items(
+        return ReminderPlanner.items(
             habits = habits.activeHabits.first(),
             totals = entries.dailyTotals.first(),
             today = today,
             // Nothing to do about an automatic limit (e.g. screen time) except not exceed it.
             isPassive = { it.source.isAutomatic && it.goalFor(today).direction == Direction.AT_MOST },
         )
-        notifier.show(items)
     }
 
     companion object {
         const val ACTION_FIRE = "io.github.carsonfiechtner.keepup.REMINDER_FIRE"
         const val ACTION_MARK_DONE = "io.github.carsonfiechtner.keepup.REMINDER_MARK_DONE"
+        const val ACTION_AVOIDED = "io.github.carsonfiechtner.keepup.REMINDER_AVOIDED"
+        const val ACTION_SLIPPED = "io.github.carsonfiechtner.keepup.REMINDER_SLIPPED"
         const val EXTRA_HABIT_ID = "habit_id"
+        const val EXTRA_HABIT_IDS = "habit_ids"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }

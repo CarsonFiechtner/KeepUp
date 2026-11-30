@@ -79,6 +79,14 @@ class KeepUpFlowTest {
         waitFor("1,000 / 70,000 steps · 6 days left")
         compose.waitForIdle()
         shot("03-today")
+        // Something to avoid. Checking in an Avoid habit completes it right away.
+        createHabit(name = "Junk food", avoid = true)
+        waitFor("Not checked in yet")
+        shot("03a-today-avoid-open")
+        compose.onNodeWithContentDescription("Mark Junk food avoided today").performClick()
+        compose.waitUntilDoesNotExist(hasContentDescription("Mark Junk food avoided today"), TIMEOUT)
+        compose.waitForIdle()
+        shot("03b-today-avoided")
 
         // Log sheet.
         click("Water")
@@ -117,7 +125,7 @@ class KeepUpFlowTest {
         // Automatic tracking options in the habit form.
         click("New habit")
         compose.waitUntilExactlyOneExists(hasSetTextAction() and hasText("Name"), TIMEOUT)
-        click("Automatic")
+        click("Auto")
         click("Screen time (all apps)")
         waitFor("usage access", substring = true)
         shot("09-automatic-form")
@@ -151,6 +159,7 @@ class KeepUpFlowTest {
         amountUnit: String? = null,
         target: String? = null,
         atMost: Boolean = false,
+        avoid: Boolean = false,
         period: String? = null,
         startInDays: Int = 0,
         beforeSave: () -> Unit = {},
@@ -159,12 +168,13 @@ class KeepUpFlowTest {
         compose.waitUntilExactlyOneExists(hasSetTextAction() and hasText("Name"), TIMEOUT)
         compose.onNode(hasSetTextAction() and hasText("Name")).performTextInput(name)
         if (amountUnit != null) {
-            click("An amount")
+            click("Amount")
             click("Times (times)") // opens the unit menu
             compose.onAllNodesWithText(amountUnit, useUnmergedTree = true).let { nodes ->
                 nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
             }
         }
+        if (avoid) click("Avoid")
         period?.let { click(it) }
         if (atMost) click("At most")
         if (startInDays > 0) {

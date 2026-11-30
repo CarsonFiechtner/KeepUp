@@ -135,9 +135,53 @@ class HabitEvaluatorTest {
     }
 
     @Test
-    fun `fill for at most shows how much of the limit is used`() {
+    fun `fill for at most shows how much of the limit is left`() {
         val h = habit(direction = AT_MOST, target = 4.0)
-        val result = HabitEvaluator.evaluateOn(h, today, totals("2026-11-30" to 1.0), today)!!
-        assertThat(result.fill).isWithin(1e-6f).of(0.25f)
+        fun fill(value: Double?) = HabitEvaluator.evaluateOn(
+            h, today, value?.let { totals("2026-11-30" to it) } ?: totals(), today,
+        )!!.fill
+        assertThat(fill(null)).isEqualTo(1f)
+        assertThat(fill(1.0)).isWithin(1e-6f).of(0.75f)
+        assertThat(fill(4.0)).isEqualTo(0f)
+        assertThat(fill(5.0)).isEqualTo(0f)
+    }
+
+    @Test
+    fun `fill for a zero limit is full until something is logged`() {
+        val h = habit(direction = AT_MOST, target = 0.0)
+        assertThat(HabitEvaluator.evaluateOn(h, today, totals(), today)!!.fill).isEqualTo(1f)
+        assertThat(HabitEvaluator.evaluateOn(h, today, totals("2026-11-30" to 1.0), today)!!.fill).isEqualTo(0f)
+    }
+
+    // --- Avoid (manual, at most 0) ---
+
+    @Test
+    fun `avoid - a check-in today completes right away`() {
+        val h = habit(direction = AT_MOST, target = 0.0)
+        assertThat(h.isAvoid(today)).isTrue()
+        assertThat(statusOn(h, "2026-11-30", totals())).isEqualTo(IN_PROGRESS)
+        assertThat(statusOn(h, "2026-11-30", totals("2026-11-30" to 0.0))).isEqualTo(COMPLETED)
+        assertThat(statusOn(h, "2026-11-30", totals("2026-11-30" to 1.0))).isEqualTo(MISSED)
+    }
+
+    @Test
+    fun `avoid - weekly check-in completes the week so far, a later slip misses it`() {
+        val h = habit(period = Period.WEEKLY, direction = AT_MOST, target = 0.0)
+        assertThat(statusOn(h, "2026-11-30", totals("2026-11-26" to 0.0))).isEqualTo(COMPLETED)
+        assertThat(statusOn(h, "2026-11-30", totals("2026-11-26" to 0.0, "2026-11-30" to 1.0))).isEqualTo(MISSED)
+    }
+
+    @Test
+    fun `a limit above zero or an automatic zero limit is not avoid and waits for the period to end`() {
+        val limit = habit(direction = AT_MOST, target = 2.0)
+        assertThat(limit.isAvoid(today)).isFalse()
+        assertThat(statusOn(limit, "2026-11-30", totals("2026-11-30" to 0.0))).isEqualTo(IN_PROGRESS)
+
+        val auto = habit(direction = AT_MOST, target = 0.0)
+            .copy(source = io.github.carsonfiechtner.keepup.domain.model.HabitSource(
+                io.github.carsonfiechtner.keepup.domain.model.SourceType.USAGE_SCREEN_TIME,
+            ))
+        assertThat(auto.isAvoid(today)).isFalse()
+        assertThat(statusOn(auto, "2026-11-30", totals("2026-11-30" to 0.0))).isEqualTo(IN_PROGRESS)
     }
 }

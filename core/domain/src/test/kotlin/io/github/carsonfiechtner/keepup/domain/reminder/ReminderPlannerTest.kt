@@ -35,6 +35,19 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun `avoid habits ask for a check-in until checked in or slipped`() {
+        val junk = habit(anchor = anchor, direction = AT_MOST, target = 0.0).copy(id = 1)
+        assertThat(ReminderPlanner.items(listOf(junk), emptyMap(), today).single().reason)
+            .isEqualTo(ReminderReason.CHECK_IN)
+        assertThat(ReminderPlanner.items(listOf(junk), mapOf(1L to mapOf(today to 0.0)), today)).isEmpty()
+        assertThat(ReminderPlanner.items(listOf(junk), mapOf(1L to mapOf(today to 1.0)), today)).isEmpty()
+
+        val weekly = habit(period = Period.WEEKLY, anchor = anchor, direction = AT_MOST, target = 0.0).copy(id = 2)
+        assertThat(ReminderPlanner.items(listOf(weekly), emptyMap(), today).single().reason)
+            .isEqualTo(ReminderReason.CHECK_IN)
+    }
+
+    @Test
     fun `weekly habits are listed only on the second to last day`() {
         // Week runs Wed 11-25 .. Tue 12-01; Monday 11-30 is the second-to-last day.
         val steps = habit(period = Period.WEEKLY, anchor = anchor, unit = STEPS, target = 70_000.0).copy(id = 1)

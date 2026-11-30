@@ -115,6 +115,11 @@ AppGroup(id, name, packages)
 - **Binary habits are numeric habits.** "Done" is a value of 1, and the goal for a daily binary habit is
   "at least 1". A weekly binary habit with target 3 means "done on 3 days a week", because toggling
   allows at most one entry per day. One evaluation engine serves every habit type.
+- **Avoid habits are "at most 0" habits.** `Habit.isAvoid(periodStart)` is true for a manual habit whose
+  goal in force is "at most 0" (`Goal.isZeroLimit`); there is no separate flag or column. Each day is
+  checked in as **Avoided** (an entry of 0) or **Slipped** (an entry of 1). Because it's derived from the
+  goal, an existing "at most 0" habit becomes an Avoid habit automatically, and switching between Avoid
+  and an amount limit is an ordinary goal edit.
 - **Goals are versioned.** Each goal has an `effectiveFrom` date. A period is evaluated with the goal in
   force on the period's **start** date, so raising a target never rewrites past results.
 - **`anchorDate`** is the habit's start date (today or later at creation). It anchors weekly and monthly
@@ -146,7 +151,7 @@ compared with the target, so `0.1 + 0.2` meets a goal of `0.3`. Status rules:
 | Situation | AT_LEAST | AT_MOST |
 |---|---|---|
 | Period starts in the future | NOT_SCHEDULED | NOT_SCHEDULED |
-| Current period, goal met | COMPLETED (early) | IN_PROGRESS (can't be confirmed until it ends) |
+| Current period, goal met | COMPLETED (early) | IN_PROGRESS (can't be confirmed until it ends); **Avoid** habits with a check-in: COMPLETED (early) |
 | Current period, not met | IN_PROGRESS | MISSED as soon as the limit is exceeded, else IN_PROGRESS |
 | Past period, met | COMPLETED | COMPLETED **only if the period has at least one entry** |
 | Past period, not met, or no entries | MISSED | MISSED |
@@ -154,6 +159,17 @@ compared with the target, so `0.1 + 0.2` meets a goal of `0.3`. Status rules:
 **"No data is a miss"** is the strictest rule. For a manual "at most" habit (e.g. "≤ 2 coffees") an empty
 day could mean zero coffees or a forgotten log, so the user records a zero explicitly with **Log 0**.
 Automatic sources write real zeros (e.g. 0 minutes of social media) whenever their data source can be read.
+
+**Avoid check-ins count right away.** An Avoided check-in completes the current period immediately, like
+an "at least" goal met early, so it moves to the Done strip and extends the streak. A slip later in the
+period still exceeds the limit and turns it into MISSED. Other "at most" habits keep the stricter rule,
+since more can still be logged before the period ends.
+
+**Progress bars** (`PeriodResult.fill`): "at least" fills toward the target; "at most" shows how much of
+the limit is **left**, so a full bar always means on track, and it drains as the limit is used. On Today,
+a missed limit shows a full red bar, and an Avoid habit that isn't checked in yet fills with the share of
+the day (or week/month) that has passed (`HabitRowState.elapsed`, from an injected clock refreshed every
+10 minutes).
 
 ### 5.3 Streaks (`StreakCalculator`)
 
@@ -192,6 +208,8 @@ The nightly reminder lists:
 
 - daily "at least" habits that aren't complete;
 - manual "at most" habits with **no entry today**, as a nudge to log 0;
+- Avoid habits not checked in yet (reason `CHECK_IN`): daily ones each night, weekly/monthly ones on the
+  second-to-last day if the period has no check-in;
 - weekly/monthly habits on the **second-to-last day** of their period if not complete ("at most" ones
   only if the period has no data at all);
 - never automatic "at most" habits such as screen-time limits, since there is nothing to do about them.
@@ -249,7 +267,7 @@ domain module:
 
 | Action | Allowed when |
 |---|---|
-| Add an entry (incl. Log 0) | The entry date is **today**, the habit has started, isn't archived, and isn't automatic. |
+| Add an entry (incl. Log 0, Avoided, Slipped) | The entry date is **today**, the habit has started, isn't archived, and isn't automatic. |
 | Edit or delete an entry | It's a **manual** entry dated **today**. |
 | Change goal | Always, but it takes effect at the **start of the next period**. A second edit in the same period replaces the pending one; editing back to the goal in force cancels it. |
 | Change period, unit or source | Only while the habit is **in setup** (its start date is today or in the future). |
@@ -257,7 +275,10 @@ domain module:
 | Automatic sources | May update a day only within the **settle window**: today and the 2 days before. |
 
 `HabitActions` throws `HistoryLockedException`; the UI mirrors the rules (disabled fields, hidden buttons)
-but is not relied on. The widget and the notification "Done" action use the same path.
+but is not relied on. The widget and the notification actions use the same path. For Avoid habits,
+`markAvoided` (idempotent, used by the notification), `toggleAvoided` (check in or undo, used by the card
+and widget) and `logSlip` (replaces today's Avoided check-in with a slip) do nothing to a day that already
+has a slip.
 
 *Scope of protection:* the goal is to prevent accidental or impulsive edits, not tampering. The database
 file and JSON restore are not cryptographically protected; restore replaces all data wholesale and is not an
@@ -278,7 +299,11 @@ editing path.
 - **Today:** a header with a date picker; a summary card (done/total ring, what's left, best running streak);
   a 7-day week strip of completion rings; habit cards (stage-colored icon tile, progress text, streak badge,
   one-tap action, progress bar); a Done strip; weekly/monthly and upcoming sections. A bottom sheet handles
-  exact amounts, notes, and editing today's entries, with undo via snackbar.
+  exact amounts, notes, and editing today's entries, with undo via snackbar. Avoid habits show an
+  **Avoided** button on the card ("Avoided · locks in at midnight" once checked in) and **Avoided** /
+  **Slipped** buttons in the sheet.
+- **Habit editor:** the tracking type is Done, Avoid, Amount or Auto. Avoid uses the built-in Times unit
+  and the goal "at most 0"; after setup it can still switch to and from Amount, since that's a goal edit.
 - **Habit detail:** a stage hero with progress to the next stage; stat cards; a 6-month / 1-year heatmap
   (Canvas) for daily habits; a bar chart of recent periods with the goal line (Canvas); a period list for
   weekly/monthly habits; the six-stage growth row; entries; goal history.
@@ -344,12 +369,15 @@ UsageSource ──┼──> AutoTrackingSync.syncAll()  ── upsert by ──
 notification (up to 6 lines plus "+N more"), and schedules the next alarm. It also re-arms after
 `BOOT_COMPLETED`, `TIME_SET`, `TIMEZONE_CHANGED` and `MY_PACKAGE_REPLACED`. When exactly one done/not-done
 habit is left, the notification has a "Done" action that goes through `HabitActions.markDone`
-(idempotent).
+(idempotent). Avoid habits can be checked in from it: **Avoided** and **Slipped** when it's the only item,
+otherwise one **All avoided** button (or "*name*: avoided" for a single Avoid habit among others). After
+one of these, the receiver re-posts the remaining items quietly, or removes the notification if none are
+left.
 
 **Sync.** An hourly periodic WorkManager job with the KEEP policy; see §9.1.
 
 **Widget.** Glance. It is built from the same `TodayStateBuilder` as the Today screen. Its buttons are
-`ActionCallback`s calling `HabitActions`. It refreshes when data changes while the process is alive (a
+`ActionCallback`s calling `HabitActions` (including an Avoided chip for Avoid habits). It refreshes when data changes while the process is alive (a
 debounced collector in `KeepUpApplication`) and otherwise every 30 minutes (Android's minimum).
 
 **App icon.** Six `activity-alias` entries (`launcher.Stage1..6`) target `MainActivity`, each with its own
@@ -395,13 +423,13 @@ before disabling the others, so a launcher entry always exists.
 | Layer | What's covered | How |
 |---|---|---|
 | Domain | Anchored periods (incl. month-end clamping, leap years, tiling), evaluation status table, rounding, goal versioning, strict streaks, stages and thresholds, completion rates, history-lock rules, reminder planning and DST-safe scheduling, usage aggregation (midnight splits, switches, screen-off, stray events) | JUnit 4 + Truth on the JVM |
-| State builders | Today ordering, sections, Log 0, past days, upcoming; history grid and trend; heatmap levels | JVM unit tests |
+| State builders | Today ordering, sections, Log 0, Avoid check-ins and bar fill, past days, upcoming; history grid and trend; heatmap levels | JVM unit tests |
 | Data | Backup round trip and validation, CSV escaping, v1→v2 migration, reordering, start-date lock | Robolectric, in-memory Room, Hilt test modules |
-| Background | Reminder receiver (notification contents, Done action, nothing when all done); auto-sync (settle window, idempotency, permissions, usage totals and groups); icon switching | Robolectric + Hilt, fake `StepsSource` / `UsageSource` |
+| Background | Reminder receiver (notification contents, Done / Avoided / Slipped / All avoided actions, nothing when all done); auto-sync (settle window, idempotency, permissions, usage totals and groups); icon switching | Robolectric + Hilt, fake `StepsSource` / `UsageSource` |
 | UI | End-to-end flow: create habits of each kind, log, toggle, open the sheet, detail, history, a future start date, automatic-source form, a past day, dark mode. Writes screenshots. | Robolectric + Compose UI test (native graphics), fixed clock |
 | Art | Every stage drawable and launcher icon renders | Robolectric native graphics |
 
-About 110 tests run in CI in roughly 3 minutes.
+About 120 tests run in CI in roughly 3 minutes.
 
 ## 14. Key tradeoffs
 
@@ -411,7 +439,10 @@ About 110 tests run in CI in roughly 3 minutes.
 | Streak/stat computation | Recompute in memory from daily totals | Cached `period_summary` table | Data volumes are small (tens of habits × years); a cache would need invalidation on goal edits, backfills and restores. Revisit if profiling shows a problem. |
 | Values | `REAL` + rounding to unit precision on compare | Fixed-point integers | Simpler schema and math; the rounding rule avoids floating-point surprises at the comparison boundary. |
 | Weekly/monthly periods | Anchored to each habit's start date | Calendar weeks/months | Every period is a full period; no "partial first week". Cost: no shared "this week" across habits. |
-| Missing data | A miss (strict) | Neutral / skipped | Matches the product goal of honest streaks; Log 0 covers "at most" habits. |
+| Missing data | A miss (strict) | Neutral / skipped | Matches the product goal of honest streaks; Log 0 and Avoid check-ins cover "at most" habits. |
+| Avoid habits | Derived from "at most 0" on a manual habit | A new habit type column | No schema or backup change; existing habits convert automatically; switching is a goal edit. Cost: "at most 0" with a non-Times unit is also treated as Avoid. |
+| Avoid timing | A check-in completes the day immediately (a later slip still misses it) | Confirm only after midnight | Checking in should feel like finishing something. Other limits still wait for the period to end. |
+| Limit bars | Show what's left (full = on track) | Show what's used | An untouched limit looked like zero progress; now a full bar means good for every habit type. |
 | Auto-tracked habits | Read-only | Manual adjustments on top | Keeps synced data trustworthy; avoids double counting. |
 | Settle window | 2 days | Unlimited backfill / none | Absorbs late Health Connect data without letting old history change indefinitely. |
 | Screen time | Own aggregation from events + persisted per-app totals | `queryUsageStats` daily buckets | Buckets are imprecise at day boundaries; events are lost after a few days, so totals must be saved. Cost: may differ slightly from Digital Wellbeing. |

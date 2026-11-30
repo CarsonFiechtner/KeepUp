@@ -44,6 +44,8 @@ data class EditHabitState(
     val icon: String = "✅",
     val color: Long = HabitColors.first(),
     val binary: Boolean = true,
+    /** "Avoid": something to stay away from, checked in each day as Avoided or Slipped (goal: at most 0). */
+    val avoid: Boolean = false,
     /** Non-null when the habit is tracked automatically. */
     val autoSource: SourceType? = null,
     /** Health Connect availability, for step habits. */
@@ -79,7 +81,7 @@ data class EditHabitState(
         get() = when {
             autoSource == SourceType.HEALTH_STEPS -> units.firstOrNull { it.isBuiltin && it.name == "Steps" }
             autoSource != null -> units.firstOrNull { it.isBuiltin && it.name == "Minutes" }
-            binary -> binaryUnit
+            binary && !avoid -> binaryUnit
             else -> units.firstOrNull { it.id == unitId }
         }
     val targetFixed: Boolean get() = !isAuto && binary && period == Period.DAILY
@@ -89,17 +91,26 @@ data class EditHabitState(
             SourceType.USAGE_APP_GROUP -> HabitSource(autoSource, appGroupId)
             else -> HabitSource(autoSource)
         }
-    val target: Double? get() = if (targetFixed) 1.0 else ValueFormat.parse(targetText)
+    val target: Double?
+        get() = when {
+            avoid -> 0.0
+            targetFixed -> 1.0
+            else -> ValueFormat.parse(targetText)
+        }
+    val goalDirection: Direction
+        get() = when {
+            avoid -> Direction.AT_MOST
+            targetFixed -> Direction.AT_LEAST
+            else -> direction
+        }
 
     val canSave: Boolean
         get() = name.isNotBlank() && selectedUnit != null && target != null &&
             (autoSource != SourceType.USAGE_APP_GROUP || appGroups.any { it.id == appGroupId }) &&
-            (direction == Direction.AT_MOST || (target ?: 0.0) > 0)
+            (goalDirection == Direction.AT_MOST || (target ?: 0.0) > 0)
 
     /** The goal as currently entered, for the preview sentence. */
-    fun previewGoal(): Goal? = target?.let {
-        Goal(if (targetFixed) Direction.AT_LEAST else direction, it, anchorDate)
-    }
+    fun previewGoal(): Goal? = target?.let { Goal(goalDirection, it, anchorDate) }
 }
 
 @HiltViewModel
@@ -158,7 +169,9 @@ class EditHabitViewModel @Inject constructor(
             )
         } else {
             val goal = habit.pendingGoal(today) ?: habit.goalFor(today)
+            val avoid = !habit.source.isAutomatic && !habit.unit.isBinary && goal.isZeroLimit
             EditHabitState(
+                avoid = avoid,
                 loading = false,
                 habitId = habit.id,
                 name = habit.name,
@@ -189,7 +202,28 @@ class EditHabitViewModel @Inject constructor(
     fun setName(value: String) = _state.update { it.copy(name = value, error = null) }
     fun setIcon(value: String) = _state.update { it.copy(icon = value.trim().take(8).ifEmpty { it.icon }) }
     fun setColor(value: Long) = _state.update { it.copy(color = value) }
-    fun setBinary(value: Boolean) = _state.update { if (it.structureLocked) it else it.copy(binary = value, autoSource = null) }
+    fun setBinary(value: Boolean) = _state.update {
+        when {
+            // Switching between Avoid and an amount only changes the goal, so it's allowed after setup.
+            it.structureLocked && !value && it.avoid -> it.copy(avoid = false, direction = Direction.AT_MOST, targetText = "")
+            it.structureLocked -> it
+            else -> it.copy(binary = value, avoid = false, autoSource = null)
+        }
+    }
+
+    /** Avoid mode: a manual habit with the goal "at most 0", counted in times (one per slip). */
+    fun setAvoid() = _state.update {
+        when {
+            it.avoid -> it
+            it.structureLocked -> if (!it.binary && !it.isAuto) it.copy(avoid = true) else it
+            else -> it.copy(
+                avoid = true,
+                binary = false,
+                autoSource = null,
+                unitId = it.units.firstOrNull { u -> u.isBuiltin && u.name == "Times" }?.id ?: it.unitId,
+            )
+        }
+    }
 
     fun setAutomatic(type: SourceType) {
         _state.update {
@@ -199,6 +233,7 @@ class EditHabitViewModel @Inject constructor(
                 it.copy(
                     autoSource = type,
                     binary = false,
+                    avoid = false,
                     direction = if (type == SourceType.HEALTH_STEPS) Direction.AT_LEAST else Direction.AT_MOST,
                     appGroupId = it.appGroupId ?: it.appGroups.firstOrNull()?.id,
                 )
@@ -245,7 +280,7 @@ class EditHabitViewModel @Inject constructor(
                         color = s.color,
                         period = s.period,
                         unitId = unit.id,
-                        direction = if (s.targetFixed) Direction.AT_LEAST else s.direction,
+                        direction = s.goalDirection,
                         target = target,
                         startDate = s.anchorDate,
                         source = s.source,

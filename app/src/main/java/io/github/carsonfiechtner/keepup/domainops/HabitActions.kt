@@ -73,6 +73,51 @@ class HabitActions @Inject constructor(
     /** "Log 0": explicitly records a zero day for an "at most" habit. */
     suspend fun logZero(habitId: Long): Long = logValue(habitId, 0.0)
 
+    /**
+     * Avoid habits: checks today in as Avoided (an entry of 0). Does nothing if today is already checked in
+     * or a slip was logged. Returns true if today now counts as avoided.
+     */
+    suspend fun markAvoided(habitId: Long): Boolean {
+        val today = today()
+        val habit = requireHabit(habitId)
+        requireLoggable(habit, today)
+        val todays = entries.getOn(habitId, today)
+        if (todays.any { it.value > 0 }) return false
+        if (todays.isEmpty()) entries.insert(habitId, today, clock.instant(), 0.0, null)
+        return true
+    }
+
+    /** Avoid habits: checks today in as Avoided, or undoes today's check-in. A slip is left alone. */
+    suspend fun toggleAvoided(habitId: Long): Boolean {
+        val today = today()
+        val habit = requireHabit(habitId)
+        requireLoggable(habit, today)
+        val todays = entries.getOn(habitId, today)
+        if (todays.any { it.value > 0 }) return false
+        val checkIns = todays.filter { HistoryLock.canModify(it, today) }
+        return if (checkIns.isEmpty()) {
+            entries.insert(habitId, today, clock.instant(), 0.0, null)
+            true
+        } else {
+            checkIns.forEach { entries.delete(it.id) }
+            false
+        }
+    }
+
+    /**
+     * Avoid habits: records a slip today (an entry of 1), replacing today's Avoided check-in if there was one.
+     * Returns the new entry's id.
+     */
+    suspend fun logSlip(habitId: Long, note: String? = null): Long {
+        val today = today()
+        val habit = requireHabit(habitId)
+        requireLoggable(habit, today)
+        entries.getOn(habitId, today)
+            .filter { it.value == 0.0 && HistoryLock.canModify(it, today) }
+            .forEach { entries.delete(it.id) }
+        return entries.insert(habitId, today, clock.instant(), 1.0, note?.takeIf { it.isNotBlank() })
+    }
+
     /** Binary habits: marks today done, or undoes it if it already is. Returns the new state. */
     suspend fun toggleDone(habitId: Long): Boolean {
         val today = today()

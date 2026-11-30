@@ -51,6 +51,7 @@ import io.github.carsonfiechtner.keepup.ui.today.HabitRowState
 import io.github.carsonfiechtner.keepup.ui.today.RowAction
 import io.github.carsonfiechtner.keepup.ui.today.TodayStateBuilder
 import io.github.carsonfiechtner.keepup.ui.today.TodayUiState
+import io.github.carsonfiechtner.keepup.ui.today.avoidSubtitle
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.LocalDate
@@ -156,7 +157,9 @@ private fun WidgetRow(row: HabitRowState) {
                 ),
             )
             Text(
-                if (habit.unit.isBinary && habit.period == io.github.carsonfiechtner.keepup.domain.period.Period.DAILY) {
+                if (row.isAvoid) {
+                    avoidSubtitle(row)
+                } else if (habit.unit.isBinary && habit.period == io.github.carsonfiechtner.keepup.domain.period.Period.DAILY) {
                     if (completed) "Done" else "Not done yet"
                 } else {
                     HabitText.progress(row.result.value, row.result.goal, habit.unit)
@@ -174,6 +177,9 @@ private fun WidgetRow(row: HabitRowState) {
                 actionRunCallback<QuickAddAction>(params)
             }
             RowAction.LOG_ZERO -> Chip("Log 0", filled = false) { actionRunCallback<LogZeroAction>(params) }
+            RowAction.AVOID -> Chip(if (row.avoidedOnDate) "✓ Avoided" else "Avoided", filled = row.avoidedOnDate) {
+                actionRunCallback<ToggleAvoidedAction>(params)
+            }
             RowAction.NONE -> if (completed) Text("✓", style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 16.sp))
         }
     }
@@ -233,5 +239,12 @@ class LogZeroAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[HabitIdKey] ?: return
         runAndRefresh(context, glanceId) { it.logZero(id) }
+    }
+}
+
+class ToggleAvoidedAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[HabitIdKey] ?: return
+        runAndRefresh(context, glanceId) { it.toggleAvoided(id) }
     }
 }

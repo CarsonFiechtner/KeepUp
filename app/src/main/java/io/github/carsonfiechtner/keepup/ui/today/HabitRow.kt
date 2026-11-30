@@ -119,7 +119,7 @@ fun HabitRow(
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(row.result.fill)
+                            .fillMaxWidth(barFill(row))
                             .height(4.dp)
                             .background(if (missed) MaterialTheme.colorScheme.error else color),
                     )
@@ -164,16 +164,48 @@ private fun RowActionButton(row: HabitRowState, onAction: () -> Unit) {
             onClick = onAction,
             modifier = Modifier.semantics { contentDescription = "Log zero for ${row.habit.name} today" },
         ) { Text("Log 0") }
+        RowAction.AVOID -> if (row.avoidedOnDate) {
+            FilledTonalButton(
+                onClick = onAction,
+                modifier = Modifier.semantics { contentDescription = "Avoided today. Tap to undo" },
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Avoided", modifier = Modifier.padding(start = 4.dp))
+            }
+        } else {
+            OutlinedButton(
+                onClick = onAction,
+                modifier = Modifier.semantics { contentDescription = "Mark ${row.habit.name} avoided today" },
+            ) { Text("Avoided") }
+        }
         RowAction.NONE -> if (row.result.status == PeriodStatus.COMPLETED) {
             Icon(Icons.Filled.Check, contentDescription = "Completed", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
 
+/**
+ * How full the card's bar is. "At least" habits fill toward the target; limits start full and drain
+ * (see [io.github.carsonfiechtner.keepup.domain.evaluation.PeriodResult.fill]); a missed period shows a
+ * full red bar. An Avoid habit that isn't checked in yet fills as the day (or week/month) passes.
+ */
+internal fun barFill(row: HabitRowState): Float = when {
+    row.result.status == PeriodStatus.MISSED -> if (row.result.goal.direction == Direction.AT_MOST) 1f else row.result.fill
+    row.isAvoid -> if (row.result.status == PeriodStatus.COMPLETED) 1f else row.elapsed
+    else -> row.result.fill
+}
+
 private fun subtitle(row: HabitRowState): String {
     val habit = row.habit
     val result = row.result
     val goal = result.goal
+    val suffix = when (row.daysLeft) {
+        null -> ""
+        0L -> " · last day"
+        1L -> " · last day tomorrow"
+        else -> " · ${row.daysLeft} days left"
+    }
+    if (row.isAvoid) return avoidSubtitle(row) + suffix
     val core = when {
         habit.unit.isBinary && habit.period == Period.DAILY -> when (result.status) {
             PeriodStatus.COMPLETED -> "Done"
@@ -182,16 +214,27 @@ private fun subtitle(row: HabitRowState): String {
         }
         else -> HabitText.progress(result.value, goal, habit.unit)
     }
-    val suffix = when (row.daysLeft) {
-        null -> ""
-        0L -> " · last day"
-        1L -> " · last day tomorrow"
-        else -> " · ${row.daysLeft} days left"
-    }
     val note = when {
         goal.direction == Direction.AT_MOST && result.status == PeriodStatus.MISSED -> " · over limit"
         goal.direction == Direction.AT_MOST && !result.hasData && row.action == RowAction.LOG_ZERO -> " · log today"
         else -> ""
     }
     return core + suffix + note
+}
+
+/** "Avoided · locks in at midnight", "Slipped", "Not checked in yet". */
+internal fun avoidSubtitle(row: HabitRowState): String {
+    val result = row.result
+    val current = result.status == PeriodStatus.COMPLETED || result.status == PeriodStatus.IN_PROGRESS
+    val daily = row.habit.period == Period.DAILY
+    return when (result.status) {
+        PeriodStatus.MISSED -> if (result.hasData) "Slipped" else "No check-in"
+        PeriodStatus.COMPLETED -> when {
+            row.daysLeft == null && !daily -> "Avoided"
+            daily && row.avoidedOnDate && current && row.elapsed < 1f -> "Avoided · locks in at midnight"
+            daily -> "Avoided"
+            else -> "Avoided so far"
+        }
+        else -> if (daily) "Not checked in yet" else "Not checked in yet this ${if (row.habit.period == Period.WEEKLY) "week" else "month"}"
+    }
 }

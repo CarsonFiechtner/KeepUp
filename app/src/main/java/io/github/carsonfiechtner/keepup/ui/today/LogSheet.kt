@@ -56,6 +56,8 @@ fun LogSheet(
     onDismiss: () -> Unit,
     onLog: (value: Double, note: String?) -> Unit,
     onToggleDone: () -> Unit,
+    onAvoided: () -> Unit,
+    onSlipped: () -> Unit,
     onEditEntry: (entryId: Long, value: Double, note: String?) -> Unit,
     onDeleteEntry: (entryId: Long) -> Unit,
     onEditHabit: () -> Unit,
@@ -64,6 +66,7 @@ fun LogSheet(
     val habit = state.row.habit
     val unit = habit.unit
     val result = state.row.result
+    val avoid = state.row.isAvoid
     var editing by remember { mutableStateOf<Entry?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -77,7 +80,7 @@ fun LogSheet(
             Text("${habit.icon}  ${habit.name}", style = MaterialTheme.typography.headlineSmall)
             Text(
                 HabitText.goalSentence(result.goal, unit, habit.period) + " · " +
-                    HabitText.progress(result.value, result.goal, unit),
+                    if (avoid) avoidSubtitle(state.row) else HabitText.progress(result.value, result.goal, unit),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -100,7 +103,28 @@ fun LogSheet(
                 )
                 OutlinedButton(onClick = onSyncNow) { Text("Sync now") }
             } else if (state.canLog) {
-                if (unit.isBinary) {
+                if (avoid) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!state.row.slippedOnDate) {
+                            Button(onClick = onAvoided, enabled = !state.row.avoidedOnDate, modifier = Modifier.weight(1f)) {
+                                Text(if (state.row.avoidedOnDate) "Avoided ✓" else "Avoided")
+                            }
+                        }
+                        OutlinedButton(onClick = onSlipped, modifier = Modifier.weight(1f)) {
+                            Text(if (state.row.slippedOnDate) "Slipped again" else "Slipped")
+                        }
+                    }
+                    Text(
+                        if (habit.period == io.github.carsonfiechtner.keepup.domain.period.Period.DAILY) {
+                            "Avoided counts right away and locks in at midnight. A slip ends the streak."
+                        } else {
+                            "One slip misses the whole ${if (habit.period == io.github.carsonfiechtner.keepup.domain.period.Period.WEEKLY) "week" else "month"}."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else if (unit.isBinary) {
                     Button(onClick = onToggleDone, modifier = Modifier.fillMaxWidth()) {
                         Text(if (state.row.isDoneOnDate) "Mark not done" else "Mark done today")
                     }
@@ -141,7 +165,7 @@ fun LogSheet(
             state.entries.forEach { entry ->
                 val editable = state.canModify(entry)
                 ListItem(
-                    modifier = if (editable && !unit.isBinary) Modifier.clickable { editing = entry } else Modifier,
+                    modifier = if (editable && !unit.isBinary && !avoid) Modifier.clickable { editing = entry } else Modifier,
                     supportingContent = entry.note?.let { { Text(it) } },
                     trailingContent = if (editable) {
                         {
@@ -153,7 +177,12 @@ fun LogSheet(
                         null
                     },
                 ) {
-                    Text("${timeOf(entry)}  ·  ${if (unit.isBinary) "Done" else ValueFormat.withUnit(entry.value, unit)}")
+                    val label = when {
+                        avoid -> if (entry.value > 0) "Slipped" else "Avoided"
+                        unit.isBinary -> "Done"
+                        else -> ValueFormat.withUnit(entry.value, unit)
+                    }
+                    Text("${timeOf(entry)}  ·  $label")
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
