@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | v1.1: M0–M6 plus the visual redesign (see also [QUESTIONS.md](QUESTIONS.md)) |
 | **Last updated** | 2026-11-25 |
-| **Audience** | Me (sole user and developer), plus anyone or anything helping build it |
+| **Audience** | The developer (a single-user personal app), plus anyone or anything helping build it |
 
 > Requirements settled so far are recorded in [§17](#17-decisions-and-open-questions). Anything still
 > undecided is labeled **[Open → Qn]**.
@@ -161,7 +161,7 @@ Priority: **P0** = MVP, **P1** = soon after MVP, **P2** = stretch or nice-to-hav
 | O3 | Export and import all data as JSON. Export entries as CSV. | P0 for export, P1 for import |
 | O4 | Settings: reminder time, theme (system/light/dark). | P0 |
 | O5 | **KeepUp white-and-green theme** (fixed brand colors, no wallpaper-based dynamic color), with a matching dark variant (§7.3). | P0 |
-| O6 | Layout handles **up to ~25 active habits**, optimized so **10** fit on one Pixel 7 screen without scrolling. | P0 |
+| O6 | Layout handles **up to ~25 active habits**, optimized so **10** fit on one typical phone screen without scrolling. | P0 |
 
 ## 5. Domain Model
 
@@ -434,7 +434,7 @@ Built with Material 3 and Jetpack Compose. Navigation uses a bottom bar with thr
 | Build | Gradle Kotlin DSL, **version catalog** (`libs.versions.toml`), KSP | |
 | Static analysis | **ktlint** (via Spotless) + **detekt**, Android Lint | Kept light; it's a personal project. |
 
-**SDK levels:** the target device is a **Pixel 7 on Android 17**. Since this is a single-user app, we can
+**SDK levels:** the target device is a **current Pixel-class phone on the latest Android**. Since this is a single-user app, we can
 set `minSdk 34` (Android 14) and `targetSdk`/`compileSdk` to the latest stable. Android 14 is the first
 version with Health Connect built into the OS. Setting it as the floor removes all "install Health Connect"
 handling and the older permission and notification code paths. The cost is that the app won't run on
@@ -607,11 +607,10 @@ Health Connect is Android's on-device health data hub. Google Fit, Fitbit, Samsu
 write to it, and we read from it. **Scope for now: steps only.** The adapter is generic, so other
 metrics can be added later.
 
-**Data path for this setup:** Google Fit (current step source) → Health Connect → KeepUp. Before M4,
-check that Fit is syncing into Health Connect: *Settings → Health Connect → Data and access → Activity →
-Steps* should list Fit as a source with recent data. Google has been moving Fit users toward Fitbit and
-Health Connect. Because we read only from Health Connect, a future switch from Fit to another app needs
-no code changes.
+**Data path:** the phone's step-counting app → Health Connect → KeepUp. To check that a source is
+syncing, open *Settings → Health Connect → Data and access → Activity → Steps*; it should list the app
+with recent data. Because we read only from Health Connect, switching the step source app needs no code
+changes.
 
 | Metric (steps now, rest future) | Record type | Aggregation | Example habit |
 |---|---|---|---|
@@ -763,7 +762,7 @@ Implementation notes:
 - **Gradle Kotlin DSL + version catalog**; KSP for Room and Hilt.
 - **GitHub Actions** on every push:
   - `./gradlew lint detekt test assembleDebug`;
-  - upload the debug APK as a workflow artifact, so I can download and install it on my phone without a
+  - upload the debug APK as a workflow artifact, so it can be downloaded and installed on a phone without a
     local Android Studio setup.
 - **Release builds:** signed with a personal release keystore. Its file and passwords are stored as GitHub
   Actions secrets. Pushing a tag `vX.Y.Z` makes CI build a signed release APK
@@ -799,8 +798,8 @@ Each milestone ends with an installable APK I can use daily.
 | Topic | Decision |
 |---|---|
 | Name & look | **KeepUp**, `io.github.carsonfiechtner.keepup`, white-and-green brand theme (§7.3). |
-| Device | Pixel 7, Android 17. `minSdk 34`, target latest. |
-| Health data | Google Fit → Health Connect. **Steps only** for now (daily or weekly targets). |
+| Device | A current Android phone. `minSdk 34`, target latest. |
+| Health data | Any step source → Health Connect. **Steps only** for now (daily or weekly targets). |
 | Phone usage | **Total screen time** and **named app groups** (1+ apps). Unlocks later. |
 | Scheduling | Daily / weekly / monthly with **TOTAL** counting. No weekday schedules, no "every N days", no DAYS mode for now. |
 | Period boundaries | Weekly (and monthly) periods are **anchored to the habit's creation date**, e.g. Wed → Tue (§6.0). |
@@ -903,9 +902,9 @@ Each milestone ends with an installable APK I can use daily.
 | Losing the release signing key | Can't upgrade in place; must uninstall (export first) and reinstall | Keep a copy of the keystore and passwords in a password manager, outside GitHub |
 | Usage Stats totals differ from Digital Wellbeing | Confusing numbers | Event-based algorithm, document the difference, compare during M5 and tune |
 | OS discards usage events before we read them | Gaps in history (counted as misses) | Frequent background sync; persist `usage_daily`; sync again at the nightly reminder |
-| Background work or alarms get deferred by battery optimization (less aggressive on Pixel than other brands) | Missed syncs or reminders | Foreground sync on open; exact alarm for the reminder; optional battery-optimization exemption |
+| Background work or alarms get deferred by battery optimization (more aggressive on some brands) | Missed syncs or reminders | Foreground sync on open; exact alarm for the reminder; optional battery-optimization exemption |
 | Health Connect API and permission changes | Integration breaks after an update | Isolated behind `DataSourceAdapter`; feature checks at runtime |
-| Google Fit stops writing to Health Connect (Fit being wound down) | Steps stop syncing | We read only Health Connect, so switching the source app (Fitbit, or phone-native counting) needs no code change |
+| The step source app stops writing to Health Connect | Steps stop syncing | We read only Health Connect, so switching the source app needs no code change |
 | Data loss from a bad migration or import | Losing years of history | Migration tests; pre-import auto-backup; Auto Backup; export reminders |
 | Scope creep (it's a personal project and fun to extend) | Never "done" | Strict milestone order; MVP (M1) usable on its own |
 

@@ -3,8 +3,9 @@
 A personal, offline-first Android habit tracker. Track any number of daily, weekly or monthly habits in
 units you define, with strict streaks and a locked history.
 
-See **[docs/DESIGN.md](docs/DESIGN.md)** for the full design and **[docs/QUESTIONS.md](docs/QUESTIONS.md)**
-for decisions waiting on review.
+See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the technical design (architecture, tradeoffs,
+next steps), **[docs/DESIGN.md](docs/DESIGN.md)** for the original product design, and
+**[docs/QUESTIONS.md](docs/QUESTIONS.md)** for judgment calls made during implementation.
 
 ## Features
 
