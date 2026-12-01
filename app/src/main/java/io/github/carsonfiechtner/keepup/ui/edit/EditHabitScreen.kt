@@ -47,6 +47,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -80,6 +82,7 @@ import kotlinx.coroutines.launch
 import io.github.carsonfiechtner.keepup.domain.period.Period
 import io.github.carsonfiechtner.keepup.ui.common.DeleteHabitDialog
 import io.github.carsonfiechtner.keepup.ui.common.HabitText
+import io.github.carsonfiechtner.keepup.ui.format.ValueFormat
 import io.github.carsonfiechtner.keepup.ui.common.UnitDialog
 import io.github.carsonfiechtner.keepup.ui.format.SuggestedIcons
 import java.time.Instant
@@ -552,9 +555,86 @@ private fun GoalSection(state: EditHabitState, viewModel: EditHabitViewModel) {
             Hint("Log what you do each day, or tap \"Log 0\". A day with nothing logged counts as missed.")
         }
     }
+    if (state.rampAllowed) RampSection(state, viewModel, unitLabel = if (state.binary && !state.isAuto) "days" else state.selectedUnit?.label.orEmpty())
     state.goalEffectiveFrom?.let {
         Hint("Goal changes take effect on ${HabitText.date(it)}. Current and past periods keep their goal.")
     }
+}
+
+/** "Change over time": the goal moves by a step after it's been hit for a stretch in a row. */
+@Composable
+private fun RampSection(state: EditHabitState, viewModel: EditHabitViewModel, unitLabel: String) {
+    val up = state.direction == Direction.AT_LEAST
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = state.rampOn, role = Role.Switch, onValueChange = viewModel::setRampOn),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Change over time", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (up) "Raise the goal as you keep hitting it" else "Lower the limit as you keep staying under it",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = state.rampOn, onCheckedChange = null)
+    }
+    if (!state.rampOn) return
+    val suffix: (@Composable () -> Unit)? = if (unitLabel.isNotBlank()) ({ Text(unitLabel) }) else null
+    OutlinedTextField(
+        value = state.rampStepText,
+        onValueChange = viewModel::setRampStep,
+        label = { Text(if (up) "Add each step" else "Lower by each step") },
+        suffix = suffix,
+        singleLine = true,
+        isError = state.rampStepText.isNotBlank() && (ValueFormat.parse(state.rampStepText) ?: 0.0) <= 0.0,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = state.rampEveryText,
+            onValueChange = viewModel::setRampEvery,
+            label = { Text("After") },
+            singleLine = true,
+            isError = (state.rampEveryText.toIntOrNull() ?: 0) < 1,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.width(96.dp),
+        )
+        val count = state.rampEveryText.toIntOrNull() ?: 1
+        if (state.period == Period.DAILY) {
+            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                listOf(false to (if (count == 1) "day" else "days"), true to (if (count == 1) "week" else "weeks"))
+                    .forEachIndexed { i, (weeks, label) ->
+                        SegmentedButton(
+                            selected = state.rampInWeeks == weeks,
+                            onClick = { viewModel.setRampInWeeks(weeks) },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        ) { Text(label) }
+                    }
+            }
+        } else {
+            val noun = periodNoun(state.period)
+            Text(if (count == 1) noun else "${noun}s", style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    OutlinedTextField(
+        value = state.rampCapText,
+        onValueChange = viewModel::setRampCap,
+        label = { Text(if (up) "Up to (optional)" else "Down to (optional)") },
+        suffix = suffix,
+        singleLine = true,
+        isError = state.rampCapText.isNotBlank() && ValueFormat.parse(state.rampCapText) == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Hint(
+        "The goal only moves after you've hit it every ${periodNoun(state.period)} for that long in a row. " +
+            "A miss holds it where it is and starts the count again." +
+            if (state.rampCapText.isBlank()) " With no limit set, it keeps going." else "",
+    )
 }
 
 @Composable

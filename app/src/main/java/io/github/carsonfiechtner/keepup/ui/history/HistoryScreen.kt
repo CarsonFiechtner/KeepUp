@@ -96,7 +96,7 @@ fun HistoryScreen(
                 val primary = MaterialTheme.colorScheme.primary
                 BarChart(
                     bars = state.trend.map { Bar((it.ratio ?: 0f) * 100f, primary) },
-                    reference = 100f,
+                    goals = state.trend.map { 100f },
                     startLabel = HabitText.date(state.trend.first().date),
                     endLabel = HabitText.date(state.trend.last().date),
                     description = "Share of daily habits completed each day over the last ${state.trend.size} days",

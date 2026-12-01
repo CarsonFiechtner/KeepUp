@@ -11,7 +11,8 @@ coding agents: see **[AGENTS.md](AGENTS.md)**.
 ## Features
 
 - **Habits:** done/not done, something to **avoid** (checked in as Avoided or Slipped), or an amount in any
-  unit (built-in or your own). Daily, weekly or monthly,
+  unit (built-in or your own). Goals can **change over time**: step up (or a limit down) each time you've
+  hit the goal for a stretch in a row, with an optional cap. Daily, weekly or monthly,
   with "at least" or "at most" goals. Weeks and months start on the habit's start date, which can be
   today or a future date.
 - **Today screen:** one-tap check, quick add, **Avoided** or **Log 0**; a log sheet for exact amounts, notes, and

@@ -34,7 +34,7 @@ data class ExportFile(
     val usageDaily: List<UsageDailyDto> = emptyList(),
 ) {
     companion object {
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
     }
 }
 
@@ -73,7 +73,16 @@ data class HabitDto(
 )
 
 @Serializable
-data class GoalDto(val habitId: Long, val effectiveFrom: String, val direction: String, val target: Double)
+data class GoalDto(
+    val habitId: Long,
+    val effectiveFrom: String,
+    val direction: String,
+    val target: Double,
+    /** Earn-it ramp (format v3); absent in older backups. */
+    val rampStep: Double? = null,
+    val rampEvery: Int? = null,
+    val rampCap: Double? = null,
+)
 
 @Serializable
 data class EntryDto(
@@ -116,7 +125,7 @@ class ExportService @Inject constructor(
             )
         },
         goals = habitDao.getAllGoals().map {
-            GoalDto(it.habitId, it.effectiveFrom.toString(), it.direction.name, it.target)
+            GoalDto(it.habitId, it.effectiveFrom.toString(), it.direction.name, it.target, it.rampStep, it.rampEvery, it.rampCap)
         },
         entries = entryDao.getAll().map {
             EntryDto(

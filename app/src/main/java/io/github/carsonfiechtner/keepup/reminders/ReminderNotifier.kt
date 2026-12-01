@@ -112,7 +112,8 @@ class ReminderNotifier @Inject constructor(
     private fun line(item: ReminderItem): String {
         val habit = item.habit
         val progress = HabitText.progress(item.result.value, item.result.goal, habit.unit)
-        return when (item.reason) {
+        val newGoal = if (item.result.ramp?.isNewTarget == true) " (new goal)" else ""
+        val line = when (item.reason) {
             ReminderReason.NOT_DONE -> if (habit.unit.isBinary) "${habit.icon} ${habit.name}" else "${habit.icon} ${habit.name} $progress"
             ReminderReason.NEEDS_LOG -> "${habit.icon} ${habit.name}: log today's amount (or 0)"
             ReminderReason.CHECK_IN -> when (habit.period) {
@@ -121,6 +122,7 @@ class ReminderNotifier @Inject constructor(
             }
             ReminderReason.PERIOD_ENDING -> "${habit.icon} ${habit.name} $progress, tomorrow is the last day"
         }
+        return line + newGoal
     }
 
     companion object {

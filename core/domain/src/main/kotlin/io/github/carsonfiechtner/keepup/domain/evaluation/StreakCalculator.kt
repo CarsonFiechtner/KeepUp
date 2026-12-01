@@ -19,9 +19,8 @@ object StreakCalculator {
 
         var run = 0
         var best = 0
-        for (index in 0..currentPeriod.index) {
-            val range = PeriodCalculator.periodAt(habit.period, habit.anchorDate, index)
-            when (HabitEvaluator.evaluate(habit, range, dailyTotals, today).status) {
+        for (result in HabitEvaluator.evaluateAll(habit, dailyTotals, today, currentPeriod.index)) {
+            when (result.status) {
                 PeriodStatus.COMPLETED -> {
                     run++
                     if (run > best) best = run

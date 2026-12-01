@@ -28,9 +28,7 @@ object HabitHistory {
      */
     fun periods(habit: Habit, dailyTotals: DailyTotals, asOf: LocalDate): List<PeriodResult> {
         val current = PeriodCalculator.periodContaining(habit.period, habit.anchorDate, asOf) ?: return emptyList()
-        return (0..current.index).map { index ->
-            HabitEvaluator.evaluate(habit, PeriodCalculator.periodAt(habit.period, habit.anchorDate, index), dailyTotals, asOf)
-        }
+        return HabitEvaluator.evaluateAll(habit, dailyTotals, asOf, current.index)
     }
 
     /**

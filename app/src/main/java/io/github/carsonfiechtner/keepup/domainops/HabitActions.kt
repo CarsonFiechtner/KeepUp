@@ -5,6 +5,7 @@ import io.github.carsonfiechtner.keepup.data.repo.HabitRepository
 import io.github.carsonfiechtner.keepup.domain.model.Direction
 import io.github.carsonfiechtner.keepup.domain.model.Entry
 import io.github.carsonfiechtner.keepup.domain.model.Goal
+import io.github.carsonfiechtner.keepup.domain.model.GoalRamp
 import io.github.carsonfiechtner.keepup.domain.model.Habit
 import io.github.carsonfiechtner.keepup.domain.model.HabitSource
 import io.github.carsonfiechtner.keepup.domain.period.Period
@@ -31,6 +32,8 @@ data class HabitDraft(
     /** First day of the habit; today or later. Can only change while the habit is in setup. */
     val startDate: LocalDate,
     val source: HabitSource = HabitSource.MANUAL,
+    /** Optional earn-it ramp for the goal. */
+    val ramp: GoalRamp? = null,
 )
 
 data class SaveResult(
@@ -174,8 +177,10 @@ class HabitActions @Inject constructor(
         val unit = habits.getUnit(draft.unitId) ?: throw IllegalArgumentException("No unit ${draft.unitId}")
 
         // Binary daily habits always mean "done today".
-        val (direction, target) =
-            if (unit.isBinary && draft.period == Period.DAILY) Direction.AT_LEAST to 1.0 else draft.direction to draft.target
+        val fixed = unit.isBinary && draft.period == Period.DAILY
+        val (direction, target) = if (fixed) Direction.AT_LEAST to 1.0 else draft.direction to draft.target
+        // A daily done/not-done goal is always "done", and "at most 0" means Avoid: neither can ramp.
+        val ramp = draft.ramp.takeIf { !fixed && !(direction == Direction.AT_MOST && target == 0.0) }
         require(target.isFinite() && target >= 0) { "Target must be a non-negative number" }
         require(direction == Direction.AT_MOST || target > 0) { "An \"at least\" target must be above 0" }
 
@@ -190,7 +195,7 @@ class HabitActions @Inject constructor(
                 period = draft.period,
                 anchorDate = draft.startDate,
                 unit = unit,
-                goals = listOf(Goal(direction, target, draft.startDate)),
+                goals = listOf(Goal(direction, target, draft.startDate, ramp)),
                 archivedAt = null,
                 sortOrder = habits.nextSortOrder(),
                 createdAt = clock.instant(),
@@ -220,8 +225,9 @@ class HabitActions @Inject constructor(
         )
 
         val currentGoal = existing.pendingGoal(today) ?: existing.goalFor(today)
-        val goalChanged = currentGoal.direction != direction || currentGoal.target != target || structureChanged
-        val goals = if (goalChanged) HistoryLock.applyGoalEdit(withStructure, direction, target, today) else existing.goals
+        val goalChanged = currentGoal.direction != direction || currentGoal.target != target ||
+            currentGoal.ramp != ramp || structureChanged
+        val goals = if (goalChanged) HistoryLock.applyGoalEdit(withStructure, direction, target, today, ramp) else existing.goals
 
         habits.update(
             withStructure.copy(

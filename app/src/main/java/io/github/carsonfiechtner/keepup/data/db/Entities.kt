@@ -72,6 +72,10 @@ data class GoalEntity(
     @ColumnInfo(name = "effective_from") val effectiveFrom: LocalDate,
     val direction: Direction,
     val target: Double,
+    /** Earn-it ramp (schema v3): all three null when the goal doesn't ramp; [rampCap] is optional. */
+    @ColumnInfo(name = "ramp_step") val rampStep: Double? = null,
+    @ColumnInfo(name = "ramp_every") val rampEvery: Int? = null,
+    @ColumnInfo(name = "ramp_cap") val rampCap: Double? = null,
 )
 
 @Entity(

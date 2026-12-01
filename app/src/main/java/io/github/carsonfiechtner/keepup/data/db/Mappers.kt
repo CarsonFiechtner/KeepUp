@@ -2,6 +2,7 @@ package io.github.carsonfiechtner.keepup.data.db
 
 import io.github.carsonfiechtner.keepup.domain.model.Entry
 import io.github.carsonfiechtner.keepup.domain.model.Goal
+import io.github.carsonfiechtner.keepup.domain.model.GoalRamp
 import io.github.carsonfiechtner.keepup.domain.model.Habit
 import io.github.carsonfiechtner.keepup.domain.model.HabitSource
 import io.github.carsonfiechtner.keepup.domain.model.MeasureUnit
@@ -27,10 +28,22 @@ fun MeasureUnit.toEntity() = UnitEntity(
     isBuiltin = isBuiltin,
 )
 
-fun GoalEntity.toDomain() = Goal(direction = direction, target = target, effectiveFrom = effectiveFrom)
+fun GoalEntity.toDomain() = Goal(
+    direction = direction,
+    target = target,
+    effectiveFrom = effectiveFrom,
+    ramp = if (rampStep != null && rampEvery != null) GoalRamp(rampStep, rampEvery, rampCap) else null,
+)
 
-fun Goal.toEntity(habitId: Long) =
-    GoalEntity(habitId = habitId, effectiveFrom = effectiveFrom, direction = direction, target = target)
+fun Goal.toEntity(habitId: Long) = GoalEntity(
+    habitId = habitId,
+    effectiveFrom = effectiveFrom,
+    direction = direction,
+    target = target,
+    rampStep = ramp?.step,
+    rampEvery = ramp?.everyPeriods,
+    rampCap = ramp?.cap,
+)
 
 fun HabitWithDetails.toDomain() = Habit(
     id = habit.id,

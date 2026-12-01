@@ -60,4 +60,20 @@ class HabitRepositoryTest {
         }
         assertThat(habits.getHabit(id)!!.anchorDate).isEqualTo(today)
     }
+
+    @Test
+    fun `a goal ramp is saved and read back, and Avoid goals never ramp`() = runBlocking<Unit> {
+        val today = TestDataModule.NOW.atZone(ZoneOffset.UTC).toLocalDate()
+        val times = habits.units.first().first { it.name == "Times" }
+        val ramp = io.github.carsonfiechtner.keepup.domain.model.GoalRamp(5.0, 7, cap = null)
+        val id = actions.saveHabit(
+            HabitDraft(null, "Pushups", null, "💪", 0, Period.DAILY, times.id, Direction.AT_LEAST, 20.0, today, ramp = ramp),
+        ).habitId
+        assertThat(habits.getHabit(id)!!.goals.single().ramp).isEqualTo(ramp)
+
+        val avoid = actions.saveHabit(
+            HabitDraft(null, "Junk food", null, "🍔", 0, Period.DAILY, times.id, Direction.AT_MOST, 0.0, today, ramp = ramp),
+        ).habitId
+        assertThat(habits.getHabit(avoid)!!.goals.single().ramp).isNull()
+    }
 }

@@ -898,6 +898,10 @@ Each milestone ends with an installable APK I can use daily.
   streak. Limit progress bars now show what's left of the limit, and an unchecked Avoid habit's bar fills
   as the day passes. The nightly reminder asks for the check-in, with Avoided / Slipped / All avoided
   buttons. See ARCHITECTURE.md §4 and §5.2.
+- **Goals that change over time:** a goal can ramp: "+5 reps after 1 week in a row, up to 100", or a limit
+  that steps down. It's earn-it: the target only moves after the current one is met for the whole interval
+  in a row, and a miss holds it. The cap is optional; without one it keeps going. Stored on the goal
+  version (database v3, backup format v3). See ARCHITECTURE.md §5.2.
 - **Debug builds** use application ID suffix `.debug` and the label "KeepUp Dev", so a CI debug APK can
   sit next to the Obtainium-installed release.
 

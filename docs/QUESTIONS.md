@@ -103,3 +103,15 @@ accepted as-is except Q-S1, which changed as noted.
 - **Q-AV3. Other limits** ("at most 2 coffees") still wait until the day ends before they count as done.
   Their bar now shows how much of the limit is left instead of how much was used.
 
+## Goals that change over time
+
+- **Q-R1. Editing a ramping goal restarts its count.** Changing the step, interval or cap starts a new goal
+  version next period, from the target shown in the form (the one earned so far), with the count at 0.
+  Opening the editor and saving without changes keeps everything as is.
+- **Q-R2. Interval choices.** Daily habits step after N days or N weeks; weekly habits after N weeks;
+  monthly habits after N months. "1 week" on a daily habit means 7 completed days in a row.
+- **Q-R3. "Done on N days" goals** stop stepping at 7 days a week or 28 days a month, even without a cap.
+- **Q-R4. Step-up notice** is a small "goal up!" (or "limit down!") on the Today card for the first day,
+  week or month at the new target, and "(new goal)" in the nightly reminder. *Alternative:* a separate
+  notification when a step is earned.
+

@@ -122,6 +122,17 @@ class KeepUpFlowTest {
         waitFor("Upcoming")
         waitFor("Starts", substring = true)
 
+        // A goal that grows: +5 after a week of hitting it, with no upper limit.
+        createHabit(name = "Pushups", amountUnit = "Times (times)", target = "20") {
+            compose.onAllNodesWithText("Change over time", useUnmergedTree = true)[0].performScrollTo().performClick()
+            compose.onNode(hasSetTextAction() and hasText("Add each step")).performScrollTo().performTextInput("5")
+            waitFor("+5 times after 1 week in a row", substring = true)
+            shot("10-ramp-form")
+            compose.onAllNodesWithText("+5 times after 1 week in a row", substring = true, useUnmergedTree = true)[0].performScrollTo()
+            shot("11-ramp-form-preview")
+        }
+        waitFor("Pushups")
+
         // Automatic tracking options in the habit form.
         click("New habit")
         compose.waitUntilExactlyOneExists(hasSetTextAction() and hasText("Name"), TIMEOUT)

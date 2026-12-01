@@ -17,11 +17,13 @@ import io.github.carsonfiechtner.keepup.domain.model.UnitKind
         AppGroupMemberEntity::class,
         UsageDailyEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // v2: app groups and saved daily usage (M5). New tables only.
         AutoMigration(from = 1, to = 2),
+        // v3: earn-it goal ramps. New nullable columns on habit_goal only.
+        AutoMigration(from = 2, to = 3),
     ],
 )
 @TypeConverters(Converters::class)

@@ -13,7 +13,9 @@ import io.github.carsonfiechtner.keepup.domain.model.AppGroup
 import io.github.carsonfiechtner.keepup.data.repo.EntryRepository
 import io.github.carsonfiechtner.keepup.data.repo.HabitRepository
 import io.github.carsonfiechtner.keepup.domain.model.Direction
+import io.github.carsonfiechtner.keepup.domain.evaluation.HabitEvaluator
 import io.github.carsonfiechtner.keepup.domain.model.Goal
+import io.github.carsonfiechtner.keepup.domain.model.GoalRamp
 import io.github.carsonfiechtner.keepup.domain.model.Habit
 import io.github.carsonfiechtner.keepup.domain.model.HabitSource
 import io.github.carsonfiechtner.keepup.domain.model.MeasureUnit
@@ -70,6 +72,13 @@ data class EditHabitState(
     /** For existing habits past their setup day: when a goal change would take effect. */
     val goalEffectiveFrom: LocalDate? = null,
     val pendingGoal: Goal? = null,
+    /** "Change over time": an earn-it ramp on the goal. */
+    val rampOn: Boolean = false,
+    val rampStepText: String = "",
+    val rampEveryText: String = "1",
+    /** Daily habits only: the interval is in weeks (true) or days (false). */
+    val rampInWeeks: Boolean = true,
+    val rampCapText: String = "",
     val error: String? = null,
     val finished: Boolean = false,
 ) {
@@ -104,13 +113,28 @@ data class EditHabitState(
             else -> direction
         }
 
+    /** Avoid habits (always 0) and daily done/not-done habits (always "done") can't ramp. */
+    val rampAllowed: Boolean get() = !avoid && !targetFixed
+
+    /** The ramp as entered; null when off, not allowed, or incomplete. */
+    val ramp: GoalRamp?
+        get() {
+            if (!rampOn || !rampAllowed) return null
+            val step = ValueFormat.parse(rampStepText)?.takeIf { it > 0 } ?: return null
+            val every = rampEveryText.trim().toIntOrNull()?.takeIf { it >= 1 } ?: return null
+            val periods = if (period == Period.DAILY && rampInWeeks) every * 7 else every
+            val cap = if (rampCapText.isBlank()) null else ValueFormat.parse(rampCapText) ?: return null
+            return GoalRamp(step, periods, cap)
+        }
+
     val canSave: Boolean
         get() = name.isNotBlank() && selectedUnit != null && target != null &&
+            (!rampOn || !rampAllowed || ramp != null) &&
             (autoSource != SourceType.USAGE_APP_GROUP || appGroups.any { it.id == appGroupId }) &&
             (goalDirection == Direction.AT_MOST || (target ?: 0.0) > 0)
 
     /** The goal as currently entered, for the preview sentence. */
-    fun previewGoal(): Goal? = target?.let { Goal(goalDirection, it, anchorDate) }
+    fun previewGoal(): Goal? = target?.let { Goal(goalDirection, it, anchorDate, ramp) }
 }
 
 @HiltViewModel
@@ -127,6 +151,10 @@ class EditHabitViewModel @Inject constructor(
 
     private val habitId: Long? = savedStateHandle.toRoute<EditHabitRoute>().habitId.takeIf { it > 0 }
     private var original: Habit? = null
+
+    /** For a ramping goal: the version's own start target, and the earned target shown in the form instead. */
+    private var baseTarget: Double? = null
+    private var prefilledTargetText: String? = null
 
     private val _state = MutableStateFlow(EditHabitState())
     val state: StateFlow<EditHabitState> = _state.asStateFlow()
@@ -168,8 +196,21 @@ class EditHabitViewModel @Inject constructor(
                 appGroups = groups,
             )
         } else {
-            val goal = habit.pendingGoal(today) ?: habit.goalFor(today)
+            val pending = habit.pendingGoal(today)
+            val goal = pending ?: habit.goalFor(today)
             val avoid = !habit.source.isAutomatic && !habit.unit.isBinary && goal.isZeroLimit
+            // A ramp in force has usually moved past its start target: show the earned one, so saving the
+            // form unchanged keeps the goal (see save()).
+            val shownTarget = if (pending == null && goal.ramp != null) {
+                HabitEvaluator.evaluateOn(habit, today, entries.dailyTotals.first()[habit.id].orEmpty(), today)?.goal?.target ?: goal.target
+            } else {
+                goal.target
+            }
+            val ramp = goal.ramp
+            val rampInWeeks = ramp == null || (habit.period == Period.DAILY && ramp.everyPeriods % 7 == 0)
+            val targetText = ValueFormat.number(shownTarget, habit.unit.decimals).replace(",", "")
+            baseTarget = goal.target
+            prefilledTargetText = targetText
             EditHabitState(
                 avoid = avoid,
                 loading = false,
@@ -183,7 +224,12 @@ class EditHabitViewModel @Inject constructor(
                 unitId = if (habit.unit.isBinary) defaultUnitId(units) else habit.unit.id,
                 period = habit.period,
                 direction = goal.direction,
-                targetText = ValueFormat.number(goal.target, habit.unit.decimals).replace(",", ""),
+                targetText = targetText,
+                rampOn = ramp != null,
+                rampStepText = ramp?.let { ValueFormat.number(it.step, habit.unit.decimals).replace(",", "") }.orEmpty(),
+                rampEveryText = ramp?.let { (if (habit.period == Period.DAILY && rampInWeeks) it.everyPeriods / 7 else it.everyPeriods).toString() } ?: "1",
+                rampInWeeks = rampInWeeks,
+                rampCapText = ramp?.cap?.let { ValueFormat.number(it, habit.unit.decimals).replace(",", "") }.orEmpty(),
                 units = units,
                 anchorDate = habit.anchorDate,
                 today = today,
@@ -257,6 +303,11 @@ class EditHabitViewModel @Inject constructor(
     }
     fun setDirection(value: Direction) = _state.update { it.copy(direction = value) }
     fun setTarget(value: String) = _state.update { it.copy(targetText = value, error = null) }
+    fun setRampOn(value: Boolean) = _state.update { it.copy(rampOn = value, error = null) }
+    fun setRampStep(value: String) = _state.update { it.copy(rampStepText = value, error = null) }
+    fun setRampEvery(value: String) = _state.update { it.copy(rampEveryText = value.filter(Char::isDigit).take(3), error = null) }
+    fun setRampInWeeks(value: Boolean) = _state.update { it.copy(rampInWeeks = value) }
+    fun setRampCap(value: String) = _state.update { it.copy(rampCapText = value, error = null) }
 
     fun createUnit(input: UnitInput) {
         viewModelScope.launch {
@@ -268,7 +319,16 @@ class EditHabitViewModel @Inject constructor(
     fun save() {
         val s = _state.value
         val unit = s.selectedUnit ?: return
-        val target = s.target ?: return
+        val entered = s.target ?: return
+        // The form shows a ramp's earned target. Saved unchanged, the goal version keeps its own start target.
+        val target = if (s.targetText == prefilledTargetText && s.ramp == original?.let { h ->
+                (h.pendingGoal(s.today) ?: h.goalFor(s.today)).ramp
+            }
+        ) {
+            baseTarget ?: entered
+        } else {
+            entered
+        }
         viewModelScope.launch {
             try {
                 actions.saveHabit(
@@ -284,6 +344,7 @@ class EditHabitViewModel @Inject constructor(
                         target = target,
                         startDate = s.anchorDate,
                         source = s.source,
+                        ramp = s.ramp,
                     ),
                 )
                 _state.update { it.copy(finished = true) }

@@ -18,6 +18,18 @@ enum class PeriodStatus {
     NOT_SCHEDULED,
 }
 
+/**
+ * Where a ramping goal stands at the start of a period: [completedInRow] of [needed] periods done at the
+ * current target; [nextTarget] is the target after the next step, or null once the cap is reached.
+ * [isNewTarget] is true for the first period at a target that was just earned.
+ */
+data class RampProgress(
+    val completedInRow: Int,
+    val needed: Int,
+    val nextTarget: Double?,
+    val isNewTarget: Boolean,
+)
+
 data class PeriodResult(
     val range: PeriodRange,
     val goal: Goal,
@@ -26,6 +38,8 @@ data class PeriodResult(
     /** At least one entry exists in the period. A period without data is a miss. */
     val hasData: Boolean,
     val status: PeriodStatus,
+    /** For a ramping goal: progress toward the next step. [goal] already holds this period's target. */
+    val ramp: RampProgress? = null,
 ) {
     /**
      * How full the progress bar is, 0..1. For AT_LEAST it's progress toward the target. For AT_MOST it's

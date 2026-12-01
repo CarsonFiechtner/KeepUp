@@ -84,6 +84,13 @@ fun LogSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            result.ramp?.let {
+                Text(
+                    HabitText.rampProgress(it, habit.period, unit),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             habit.pendingGoal(state.today)?.let { pending ->
                 Text(
                     "From ${HabitText.date(pending.effectiveFrom)}: ${HabitText.goalSentence(pending, unit, habit.period)}",

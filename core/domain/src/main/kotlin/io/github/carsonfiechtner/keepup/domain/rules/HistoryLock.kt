@@ -4,6 +4,7 @@ import io.github.carsonfiechtner.keepup.domain.model.Direction
 import io.github.carsonfiechtner.keepup.domain.model.EntryOrigin
 import io.github.carsonfiechtner.keepup.domain.model.Entry
 import io.github.carsonfiechtner.keepup.domain.model.Goal
+import io.github.carsonfiechtner.keepup.domain.model.GoalRamp
 import io.github.carsonfiechtner.keepup.domain.model.Habit
 import io.github.carsonfiechtner.keepup.domain.period.PeriodCalculator
 import java.time.LocalDate
@@ -59,14 +60,21 @@ object HistoryLock {
         }
 
     /**
-     * Returns the habit's goal list after the user sets the goal to [direction] / [target] on [today].
+     * Returns the habit's goal list after the user sets the goal to [direction] / [target] / [ramp] on [today].
+     * A new version starts its ramp from [target] with a fresh count.
      * - During setup (see [isInSetup]) the goal is simply replaced, effective from the start date.
      * - Otherwise a new goal version starts at the next period. Any earlier pending edit is replaced,
      *   and an edit back to the goal already in force just cancels the pending one.
      */
-    fun applyGoalEdit(habit: Habit, direction: Direction, target: Double, today: LocalDate): List<Goal> {
+    fun applyGoalEdit(
+        habit: Habit,
+        direction: Direction,
+        target: Double,
+        today: LocalDate,
+        ramp: GoalRamp? = null,
+    ): List<Goal> {
         val effectiveFrom = goalEditEffectiveFrom(habit, today)
-        val edited = Goal(direction, target, effectiveFrom)
+        val edited = Goal(direction, target, effectiveFrom, ramp)
         if (isInSetup(habit, today)) return listOf(edited)
 
         val kept = habit.goals.filter { it.effectiveFrom.isBefore(effectiveFrom) }

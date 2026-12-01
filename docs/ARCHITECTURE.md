@@ -102,7 +102,8 @@ app of this size.
 
 ```
 MeasureUnit(id, name, label, kind: BINARY|NUMBER, decimals 0..3, quickAddStep, isBuiltin)
-Goal(direction: AT_LEAST|AT_MOST, target, effectiveFrom: LocalDate)
+Goal(direction: AT_LEAST|AT_MOST, target, effectiveFrom: LocalDate, ramp: GoalRamp?)
+GoalRamp(step > 0, everyPeriods >= 1, cap?)
 Habit(id, name, description?, icon (emoji), color*, period: DAILY|WEEKLY|MONTHLY,
       anchorDate, unit, goals: List<Goal>, source: HabitSource, archivedAt?, sortOrder, createdAt)
 HabitSource(type: MANUAL|HEALTH_STEPS|USAGE_SCREEN_TIME|USAGE_APP_GROUP, appGroupId?)
@@ -122,6 +123,9 @@ AppGroup(id, name, packages)
   and an amount limit is an ordinary goal edit.
 - **Goals are versioned.** Each goal has an `effectiveFrom` date. A period is evaluated with the goal in
   force on the period's **start** date, so raising a target never rewrites past results.
+- **Goals can ramp.** A goal version may carry a `GoalRamp`: the target moves by `step` (up for "at
+  least", down for "at most") after `everyPeriods` completed periods in a row, stopping at the optional
+  `cap` (limits never go below 0). Avoid goals and daily done/not-done goals never ramp. See §5.2.
 - **`anchorDate`** is the habit's start date (today or later at creation). It anchors weekly and monthly
   periods and starts the first period.
 - **Dates vs instants.** "Which day does this count toward" is a `LocalDate` (stored as an epoch day).
@@ -170,6 +174,26 @@ the limit is **left**, so a full bar always means on track, and it drains as the
 a missed limit shows a full red bar, and an Avoid habit that isn't checked in yet fills with the share of
 the day (or week/month) that has passed (`HabitRowState.elapsed`, from an injected clock refreshed every
 10 minutes).
+
+**Earn-it goal ramps.** For a ramping goal version, the target of each period depends on the periods
+before it, so `HabitEvaluator.evaluateAll` walks the version's periods in order:
+
+1. The version starts at its own `target` with a count of 0.
+2. Each period is evaluated against the current target. COMPLETED adds 1 to the count; MISSED resets it
+   to 0 and **holds** the target; IN_PROGRESS and NOT_SCHEDULED leave it alone.
+3. When the count reaches `everyPeriods`, the target takes one step (`GoalRamp.next`, rounded to the
+   unit's precision, capped at the cap, at 0 for limits, and at 7 / 28 for "done on N days" week / month
+   goals) and the count restarts.
+
+The resolved target is returned as `PeriodResult.goal`, so every screen shows the earned target without
+knowing about ramps. `PeriodResult.ramp` (`RampProgress`) carries the count so far, the next target
+(null once capped) and whether this is the first period at a newly earned target. A new goal version
+starts a fresh ramp from its own target. Because it's all derived from the entries, history stays
+deterministic: past targets can't change unless past entries do, and they can't.
+
+*Cost:* `evaluate` for one period walks from the version's first period, so screens that evaluate many
+single periods (heatmap) are O(n²) for ramping goals; streaks and history use one `evaluateAll` walk.
+A few years of daily data stays well under a million cheap steps.
 
 ### 5.3 Streaks (`StreakCalculator`)
 
@@ -231,20 +255,20 @@ foreground milliseconds per day per package.
 
 ## 6. Data layer
 
-### 6.1 Room schema (version 2)
+### 6.1 Room schema (version 3)
 
 | Table | Key columns | Notes |
 |---|---|---|
 | `unit` | id, name, label, kind, decimals, quick_add, is_builtin | Built-ins seeded on creation (Done, Times, Minutes, Hours, Steps, Liters, Milliliters, Pages, Kilometers). |
 | `habit` | id, period, anchor_date, unit_id → unit (RESTRICT), source_type, source_config, sort_order, created_at, archived_at | `source_config` holds the app-group id for group habits. |
-| `habit_goal` | habit_id → habit (CASCADE), effective_from, direction, target | Unique (habit_id, effective_from). |
+| `habit_goal` | habit_id → habit (CASCADE), effective_from, direction, target, ramp_step?, ramp_every?, ramp_cap? | Unique (habit_id, effective_from). Ramp columns are all null when the goal doesn't ramp. |
 | `entry` | habit_id → habit (CASCADE), date, logged_at, value, note, origin, external_key | Index (habit_id, date); unique (habit_id, external_key) for idempotent auto-sync. |
 | `app_group`, `app_group_member` | group id, package | Members cascade with the group. |
 | `usage_daily` | (date, package) → foreground_ms | Saved at every usage sync (see §9.3). |
 
 - Dates are stored as **epoch days**, instants as **epoch millis**, enums as their names.
-- Schemas are exported to `app/schemas/` and committed. v1 → v2 is a Room **auto-migration** (new tables
-  only), covered by `MigrationTest`. The schemas are bundled into **debug** builds' assets only, because
+- Schemas are exported to `app/schemas/` and committed. v1 → v2 (new tables) and v2 → v3 (nullable ramp
+  columns on `habit_goal`) are Room **auto-migrations**, covered by `MigrationTest`. The schemas are bundled into **debug** builds' assets only, because
   Robolectric migration tests can only read app assets.
 
 ### 6.2 Reads
@@ -269,7 +293,7 @@ domain module:
 |---|---|
 | Add an entry (incl. Log 0, Avoided, Slipped) | The entry date is **today**, the habit has started, isn't archived, and isn't automatic. |
 | Edit or delete an entry | It's a **manual** entry dated **today**. |
-| Change goal | Always, but it takes effect at the **start of the next period**. A second edit in the same period replaces the pending one; editing back to the goal in force cancels it. |
+| Change goal (incl. its ramp) | Always, but it takes effect at the **start of the next period**. A second edit in the same period replaces the pending one; editing back to the goal in force cancels it. A changed ramp starts a new version, whose count starts at 0. |
 | Change period, unit or source | Only while the habit is **in setup** (its start date is today or in the future). |
 | Move the start date | In setup **and** nothing has been logged yet; new date ≥ today. |
 | Automatic sources | May update a day only within the **settle window**: today and the 2 days before. |
@@ -302,6 +326,12 @@ editing path.
   exact amounts, notes, and editing today's entries, with undo via snackbar. Avoid habits show an
   **Avoided** button on the card ("Avoided · locks in at midnight" once checked in) and **Avoided** /
   **Slipped** buttons in the sheet.
+- **Goal ramps:** in the editor, a **Change over time** switch under the goal sets a ramp: step, "after N days/weeks"
+  (daily habits) or N weeks/months, and an optional "Up to" / "Down to". For a ramp in force, the target
+  field shows the earned target; saving the form unchanged keeps the version's own start target, so
+  opening and saving doesn't reset progress. The Today card adds "goal up!" / "limit down!" in the first
+  period at a new target, the log sheet and detail screen show "2 of 7 days at this goal · next 30", the
+  detail chart's goal line steps with the target, and the nightly reminder marks "(new goal)".
 - **Habit editor:** the tracking type is Done, Avoid, Amount or Auto. Avoid uses the built-in Times unit
   and the goal "at most 0"; after setup it can still switch to and from Amount, since that's a goal edit.
 - **Habit detail:** a stage hero with progress to the next stage; stat cards; a 6-month / 1-year heatmap
@@ -389,7 +419,7 @@ before disabling the others, so a launcher entry always exists.
 
 ## 11. Backup, export and restore
 
-- **JSON export** (format version 2): units, habits, goals, entries, app groups and saved usage, with
+- **JSON export** (format version 3): units, habits, goals (with ramps), entries, app groups and saved usage, with
   ISO-8601 dates. It is written through the Storage Access Framework to a location the user picks.
 - **CSV export:** one row per entry (date, habit, value, unit, note, origin, logged_at), RFC 4180 quoting.
 - **Restore** in two steps:
@@ -397,7 +427,7 @@ before disabling the others, so a launcher entry always exists.
      date formats.
   2. After the user confirms, write the **current** data to `files/backups/keepup-pre-restore-*.json`
      (newest 5 kept), then delete and reinsert all tables, preserving ids, in **one transaction**.
-  Version-1 files still restore. A round-trip test checks that export → restore → export is identical.
+  Version-1 and version-2 files still restore (goals without ramp fields simply don't ramp). A round-trip test checks that export → restore → export is identical.
 - **Android Auto Backup** includes the database and DataStore files.
 - Settings (theme, reminder time) are not part of the JSON export.
 
@@ -422,14 +452,14 @@ before disabling the others, so a launcher entry always exists.
 
 | Layer | What's covered | How |
 |---|---|---|
-| Domain | Anchored periods (incl. month-end clamping, leap years, tiling), evaluation status table, rounding, goal versioning, strict streaks, stages and thresholds, completion rates, history-lock rules, reminder planning and DST-safe scheduling, usage aggregation (midnight splits, switches, screen-off, stray events) | JUnit 4 + Truth on the JVM |
+| Domain | Anchored periods (incl. month-end clamping, leap years, tiling), evaluation status table, rounding, goal versioning, earn-it goal ramps (steps, holds after a miss, caps, new versions), strict streaks, stages and thresholds, completion rates, history-lock rules, reminder planning and DST-safe scheduling, usage aggregation (midnight splits, switches, screen-off, stray events) | JUnit 4 + Truth on the JVM |
 | State builders | Today ordering, sections, Log 0, Avoid check-ins and bar fill, past days, upcoming; history grid and trend; heatmap levels | JVM unit tests |
-| Data | Backup round trip and validation, CSV escaping, v1→v2 migration, reordering, start-date lock | Robolectric, in-memory Room, Hilt test modules |
+| Data | Backup round trip and validation, CSV escaping, v1→v2 and v2→v3 migrations, reordering, start-date lock, saving ramps | Robolectric, in-memory Room, Hilt test modules |
 | Background | Reminder receiver (notification contents, Done / Avoided / Slipped / All avoided actions, nothing when all done); auto-sync (settle window, idempotency, permissions, usage totals and groups); icon switching | Robolectric + Hilt, fake `StepsSource` / `UsageSource` |
 | UI | End-to-end flow: create habits of each kind, log, toggle, open the sheet, detail, history, a future start date, automatic-source form, a past day, dark mode. Writes screenshots. | Robolectric + Compose UI test (native graphics), fixed clock |
 | Art | Every stage drawable and launcher icon renders | Robolectric native graphics |
 
-About 120 tests run in CI in roughly 3 minutes.
+About 130 tests run in CI in roughly 3 minutes.
 
 ## 14. Key tradeoffs
 
@@ -440,6 +470,8 @@ About 120 tests run in CI in roughly 3 minutes.
 | Values | `REAL` + rounding to unit precision on compare | Fixed-point integers | Simpler schema and math; the rounding rule avoids floating-point surprises at the comparison boundary. |
 | Weekly/monthly periods | Anchored to each habit's start date | Calendar weeks/months | Every period is a full period; no "partial first week". Cost: no shared "this week" across habits. |
 | Missing data | A miss (strict) | Neutral / skipped | Matches the product goal of honest streaks; Log 0 and Avoid check-ins cover "at most" habits. |
+| Goal ramps | Earn-it: step only after N completed periods in a row; a miss holds the target | Fixed calendar schedule | A bad week doesn't leave you chasing a target that kept rising. Cost: the target depends on history, so it's computed by walking periods instead of read from the goal. |
+| Ramp storage | Rule on the goal version (step, interval, cap), targets derived | Materialized future goal versions | Earn-it targets can't be known in advance; derived targets stay consistent with the entries and restore cleanly. |
 | Avoid habits | Derived from "at most 0" on a manual habit | A new habit type column | No schema or backup change; existing habits convert automatically; switching is a goal edit. Cost: "at most 0" with a non-Times unit is also treated as Avoid. |
 | Avoid timing | A check-in completes the day immediately (a later slip still misses it) | Confirm only after midnight | Checking in should feel like finishing something. Other limits still wait for the period to end. |
 | Limit bars | Show what's left (full = on track) | Show what's used | An untouched limit looked like zero progress; now a full bar means good for every habit type. |

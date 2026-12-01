@@ -149,7 +149,9 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun Summary(state: HabitDetailState, habit: Habit) {
-    val goal = habit.goalFor(state.asOf)
+    // The current period's goal, which for a ramping goal holds the target earned so far.
+    val current = state.periods.lastOrNull()
+    val goal = current?.goal ?: habit.goalFor(state.asOf)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val started = if (habit.anchorDate.isAfter(state.today)) "starts" else "started"
         val archived = habit.archivedAt?.let {
@@ -160,6 +162,13 @@ private fun Summary(state: HabitDetailState, habit: Habit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        current?.ramp?.let {
+            Text(
+                HabitText.rampProgress(it, habit.period, habit.unit),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         habit.pendingGoal(state.today)?.let {
             Text(
                 "From ${HabitText.date(it.effectiveFrom)}: ${HabitText.goalSentence(it, habit.unit, habit.period)}",
@@ -379,7 +388,7 @@ private fun ValuesChart(state: HabitDetailState, habit: Habit, color: Color) {
     SectionTitle("Last ${recent.size} $noun ($unitLabel)")
     BarChart(
         bars = recent.map { Bar(it.value.toFloat(), statusColor(it.status, color)) },
-        reference = if (habit.unit.isBinary && habit.period == Period.DAILY) null else habit.goalFor(state.asOf).target.toFloat(),
+        goals = if (habit.unit.isBinary && habit.period == Period.DAILY) null else recent.map { it.goal.target.toFloat() },
         startLabel = HabitText.date(recent.first().range.start),
         endLabel = HabitText.date(recent.last().range.start),
         description = "Chart of the last ${recent.size} $noun. Dashed line marks the goal.",

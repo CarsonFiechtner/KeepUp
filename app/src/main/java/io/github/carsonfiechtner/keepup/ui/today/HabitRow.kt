@@ -216,6 +216,7 @@ private fun subtitle(row: HabitRowState): String {
     }
     val note = when {
         goal.direction == Direction.AT_MOST && result.status == PeriodStatus.MISSED -> " · over limit"
+        result.ramp?.isNewTarget == true -> if (goal.direction == Direction.AT_LEAST) " · goal up!" else " · limit down!"
         goal.direction == Direction.AT_MOST && !result.hasData && row.action == RowAction.LOG_ZERO -> " · log today"
         else -> ""
     }

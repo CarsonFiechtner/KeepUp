@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.dp
 data class Bar(val value: Float, val color: Color)
 
 /**
- * A simple bar chart with an optional dashed reference line (the goal). Bars are scaled to the larger
- * of the highest bar and the reference line.
+ * A simple bar chart with an optional dashed goal line. [goals] has one value per bar, so a goal that
+ * changes over time draws as steps. Bars are scaled to the larger of the highest bar and the highest goal.
  */
 @Composable
 fun BarChart(
     bars: List<Bar>,
-    reference: Float?,
+    goals: List<Float>?,
     startLabel: String,
     endLabel: String,
     description: String,
@@ -46,7 +46,7 @@ fun BarChart(
                 .semantics { contentDescription = description },
         ) {
             if (bars.isEmpty()) return@Canvas
-            val max = maxOf(bars.maxOf { it.value }, reference ?: 0f).takeIf { it > 0f } ?: 1f
+            val max = maxOf(bars.maxOf { it.value }, goals?.maxOrNull() ?: 0f).takeIf { it > 0f } ?: 1f
             val slot = size.width / bars.size
             val barWidth = (slot * 0.7f).coerceAtMost(28.dp.toPx())
             bars.forEachIndexed { i, bar ->
@@ -61,15 +61,15 @@ fun BarChart(
                 )
             }
             drawLine(baseline, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-            reference?.let { ref ->
-                val y = size.height - (ref / max) * size.height
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())),
-                )
+            goals?.forEachIndexed { i, goal ->
+                val y = size.height - (goal / max) * size.height
+                val previous = goals.getOrNull(i - 1)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()), phase = i * slot)
+                drawLine(lineColor, Offset(i * slot, y), Offset((i + 1) * slot, y), strokeWidth = 1.5.dp.toPx(), pathEffect = dash)
+                if (previous != null && previous != goal) {
+                    val prevY = size.height - (previous / max) * size.height
+                    drawLine(lineColor, Offset(i * slot, prevY), Offset(i * slot, y), strokeWidth = 1.5.dp.toPx())
+                }
             }
         }
         Row(Modifier.fillMaxWidth()) {

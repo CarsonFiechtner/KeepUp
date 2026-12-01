@@ -59,7 +59,10 @@ class BackupRoundTripTest {
                 createdAt = Instant.parse("2026-11-20T08:00:00Z"), archivedAt = null,
             ),
             listOf(
-                GoalEntity(habitId = 0, effectiveFrom = LocalDate.parse("2026-11-20"), direction = Direction.AT_LEAST, target = 20.0),
+                GoalEntity(
+                    habitId = 0, effectiveFrom = LocalDate.parse("2026-11-20"), direction = Direction.AT_LEAST, target = 20.0,
+                    rampStep = 5.0, rampEvery = 7, rampCap = 100.0,
+                ),
                 GoalEntity(habitId = 0, effectiveFrom = LocalDate.parse("2026-11-27"), direction = Direction.AT_MOST, target = 30.0),
             ),
         )

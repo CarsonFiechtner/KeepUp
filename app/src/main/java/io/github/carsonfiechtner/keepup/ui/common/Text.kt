@@ -2,6 +2,8 @@ package io.github.carsonfiechtner.keepup.ui.common
 
 import io.github.carsonfiechtner.keepup.domain.evaluation.PeriodResult
 import io.github.carsonfiechtner.keepup.domain.evaluation.PeriodStatus
+import io.github.carsonfiechtner.keepup.domain.evaluation.RampProgress
+import io.github.carsonfiechtner.keepup.domain.model.GoalRamp
 import io.github.carsonfiechtner.keepup.domain.model.Direction
 import io.github.carsonfiechtner.keepup.domain.model.Goal
 import io.github.carsonfiechtner.keepup.domain.model.MeasureUnit
@@ -30,8 +32,53 @@ object HabitText {
         Period.MONTHLY -> "each month"
     }
 
-    /** "At least 2 L every day", "Done on at least 3 days each week", "Done every day". */
-    fun goalSentence(goal: Goal, unit: MeasureUnit, period: Period): String {
+    /**
+     * "At least 2 L every day", "Done on at least 3 days each week", "Done every day", plus the step
+     * schedule for a ramping goal: "At least 20 reps every day · +5 reps after 1 week in a row, up to 100 reps".
+     */
+    fun goalSentence(goal: Goal, unit: MeasureUnit, period: Period): String =
+        baseGoalSentence(goal, unit, period) + (goal.ramp?.let { " · " + rampSentence(it, goal.direction, unit, period) } ?: "")
+
+    /** "+5 reps after 1 week in a row, up to 100 reps", "−10 min after each day you hit it". */
+    fun rampSentence(ramp: GoalRamp, direction: Direction, unit: MeasureUnit, period: Period): String {
+        val amount = amount(ramp.step, unit)
+        val sign = if (direction == Direction.AT_LEAST) "+" else "−"
+        val interval = if (ramp.everyPeriods == 1) {
+            "after each ${periodNoun(period)} you hit it"
+        } else {
+            "after ${intervalText(ramp.everyPeriods, period)} in a row"
+        }
+        val cap = ramp.cap?.let { (if (direction == Direction.AT_LEAST) ", up to " else ", down to ") + amount(it, unit) }.orEmpty()
+        return "$sign$amount $interval$cap"
+    }
+
+    /** Progress toward the next step: "2 of 7 days at this goal · next 30 reps", or "Top of the ramp". */
+    fun rampProgress(progress: RampProgress, period: Period, unit: MeasureUnit): String {
+        val next = progress.nextTarget ?: return "Reached the limit you set"
+        val done = "${progress.completedInRow} of ${intervalText(progress.needed, period, compactWeeks = false)} at this goal"
+        return "$done · next ${amount(next, unit)}"
+    }
+
+    private fun amount(value: Double, unit: MeasureUnit): String =
+        if (unit.isBinary) "${ValueFormat.number(value, 0)} ${if (value == 1.0) "day" else "days"}" else ValueFormat.withUnit(value, unit)
+
+    private fun periodNoun(period: Period) = when (period) {
+        Period.DAILY -> "day"
+        Period.WEEKLY -> "week"
+        Period.MONTHLY -> "month"
+    }
+
+    /** "3 days", "1 week" (7 daily periods), "2 weeks", "1 month". */
+    private fun intervalText(periods: Int, period: Period, compactWeeks: Boolean = true): String {
+        if (period == Period.DAILY && compactWeeks && periods % 7 == 0) {
+            val weeks = periods / 7
+            return "$weeks ${if (weeks == 1) "week" else "weeks"}"
+        }
+        val noun = periodNoun(period)
+        return "$periods ${if (periods == 1) noun else noun + "s"}"
+    }
+
+    private fun baseGoalSentence(goal: Goal, unit: MeasureUnit, period: Period): String {
         if (goal.isZeroLimit && !unit.isBinary) {
             return when (period) {
                 Period.DAILY -> "Avoid every day"

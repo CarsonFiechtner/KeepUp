@@ -95,6 +95,9 @@ class ImportService @Inject constructor(
                 effectiveFrom = LocalDate.parse(it.effectiveFrom),
                 direction = Direction.valueOf(it.direction),
                 target = it.target,
+                rampStep = it.rampStep,
+                rampEvery = it.rampEvery,
+                rampCap = it.rampCap,
             )
         }
         val entries = file.entries.map {
@@ -165,6 +168,11 @@ class ImportService @Inject constructor(
             }
             file.goals.forEach {
                 if (it.habitId !in habitIds) fail("A goal refers to a missing habit")
+                if ((it.rampStep == null) != (it.rampEvery == null) ||
+                    (it.rampStep != null && !(it.rampStep > 0)) || (it.rampEvery != null && it.rampEvery < 1)
+                ) {
+                    fail("A goal has an invalid step schedule")
+                }
                 Direction.valueOf(it.direction)
             }
             file.habits.forEach { h ->
