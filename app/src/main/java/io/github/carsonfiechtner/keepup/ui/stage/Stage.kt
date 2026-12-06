@@ -4,19 +4,23 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.carsonfiechtner.keepup.R
 import io.github.carsonfiechtner.keepup.domain.evaluation.StreakStage
 import io.github.carsonfiechtner.keepup.domain.period.Period
@@ -81,18 +86,23 @@ fun StageArt(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
     contentDescription: String? = stage.displayName,
+    alpha: Float = 1f,
+    colorFilter: ColorFilter? = null,
 ) {
     Image(
         painter = painterResource(stage.drawable),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
+        alpha = alpha,
+        colorFilter = colorFilter,
         modifier = modifier.clip(shape),
     )
 }
 
 /**
- * Streak badge: stage art plus the count. Silverbough shows the number in glowing white on night
- * blue, World Tree in glowing gold on dark amber.
+ * Stacked streak tile: stage art over the count (or dimmed Seed art with no count at streak 0).
+ * Silverbough frames the tile in night blue with glowing white text, World Tree in dark amber with
+ * glowing gold text.
  */
 @Composable
 fun StreakBadge(
@@ -100,31 +110,69 @@ fun StreakBadge(
     streak: Int,
     period: Period,
     modifier: Modifier = Modifier,
-    artSize: Dp = 24.dp,
+    artSize: Dp = 46.dp,
 ) {
+    val frameWidth = artSize + 4.dp
+    if (streak <= 0) {
+        val mutedFilter = remember {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.45f) })
+        }
+        Box(
+            modifier = modifier
+                .widthIn(min = frameWidth)
+                .semantics { contentDescription = "No active streak" },
+            contentAlignment = Alignment.Center,
+        ) {
+            StageArt(
+                stage = StreakStage.SEED,
+                modifier = Modifier.size(artSize),
+                shape = RoundedCornerShape(12.dp),
+                contentDescription = null,
+                alpha = 0.45f,
+                colorFilter = mutedFilter,
+            )
+        }
+        return
+    }
     val (bg, border, fg, glow) = when (stage) {
         StreakStage.SILVERBOUGH -> BadgeStyle(Color(0xFF1C2740), Color(0xFF56637C), Color.White, Color(0xD9DCE8FF))
         StreakStage.WORLD_TREE -> BadgeStyle(Color(0xFF2B1B08), Color(0xFFC98F2A), Color(0xFFFFCE52), Color(0xCCFFC440))
-        else -> BadgeStyle(MaterialTheme.colorScheme.secondaryContainer, Color.Transparent, MaterialTheme.colorScheme.onSecondaryContainer, null)
+        else -> BadgeStyle(
+            MaterialTheme.colorScheme.secondaryContainer,
+            stageColor(stage).copy(alpha = 0.28f),
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            null,
+        )
     }
-    Row(
+    Column(
         modifier = modifier
-            .semantics { contentDescription = "${stage.displayName} streak, ${streakDescription(streak, period)}" }
-            .background(bg, RoundedCornerShape(16.dp))
-            .border(1.dp, border, RoundedCornerShape(16.dp))
-            .padding(start = 3.dp, top = 3.dp, bottom = 3.dp, end = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .widthIn(min = frameWidth)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${stage.displayName} streak, ${streakDescription(streak, period)}"
+            }
+            .background(bg, RoundedCornerShape(14.dp))
+            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StageArt(stage, Modifier.size(artSize), RoundedCornerShape(8.dp), contentDescription = null)
+        StageArt(
+            stage = stage,
+            modifier = Modifier.size(artSize),
+            shape = RoundedCornerShape(11.dp),
+            contentDescription = null,
+        )
         Text(
-            streakLabel(streak, period),
+            text = streakLabel(streak, period),
             color = fg,
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(
                 fontWeight = FontWeight.Bold,
-                fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
                 shadow = glow?.let { Shadow(it, blurRadius = 12f) },
             ),
+            modifier = Modifier.padding(vertical = 2.dp),
         )
     }
 }

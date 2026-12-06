@@ -44,7 +44,7 @@ import io.github.carsonfiechtner.keepup.ui.format.ValueFormat
 import io.github.carsonfiechtner.keepup.ui.stage.StreakBadge
 import io.github.carsonfiechtner.keepup.ui.stage.stageColor
 
-/** A habit card: icon tile, progress, streak badge, one-tap action and a progress bar along the bottom. */
+/** A habit card: stacked left streak tile, inline emoji + progress, one-tap action and a progress bar along the bottom. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HabitRow(
@@ -79,18 +79,16 @@ fun HabitRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 64.dp)
-                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+                        .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .background(color.copy(alpha = 0.14f), RoundedCornerShape(13.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(habit.icon, style = MaterialTheme.typography.titleMedium) }
+                    StreakBadge(row.stage, row.streak, habit.period)
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (habit.icon.isNotBlank()) {
+                                Text(habit.icon, style = MaterialTheme.typography.titleSmall)
+                            }
                             Text(
                                 habit.name,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -108,7 +106,6 @@ fun HabitRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (row.streak > 0) StreakBadge(row.stage, row.streak, habit.period)
                     RowActionButton(row, onAction)
                 }
                 Box(

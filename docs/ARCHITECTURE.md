@@ -321,8 +321,9 @@ editing path.
 - **Navigation:** Navigation Compose with `@Serializable` routes. There are three top-level destinations
   (Today, History, Settings); the bottom bar is hidden on other screens.
 - **Today:** a header with a date picker; a summary card (done/total ring, what's left, best running streak);
-  a 7-day week strip of completion rings; habit cards (stage-colored icon tile, progress text, streak badge,
-  one-tap action, progress bar); a Done strip; weekly/monthly and upcoming sections. A bottom sheet handles
+  a 7-day week strip of completion rings; habit cards (stacked streak tile on the left with stage art
+  above the count—or dimmed Seed art at streak 0—inline habit emoji with title and progress text, one-tap
+  action on the right, progress bar); a Done strip; weekly/monthly and upcoming sections. A bottom sheet handles
   exact amounts, notes, and editing today's entries, with undo via snackbar. Avoid habits show an
   **Avoided** button on the card ("Avoided · locks in at midnight" once checked in) and **Avoided** /
   **Slipped** buttons in the sheet.
